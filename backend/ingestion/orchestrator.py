@@ -14,7 +14,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-from ingestion.extractors.fastf1_extractor import FastF1Extractor, RaceWeekend
+from ingestion.extractors.fastf1_extractor import FastF1Extractor
 from ingestion.loaders.neo4j_loader import Neo4jLoader
 from ingestion.loaders.qdrant_loader import QdrantLoader
 from ingestion.loaders.timescale_loader import TimescaleLoader
@@ -158,9 +158,7 @@ class IngestionOrchestrator:
                 )
 
                 if session_data is None:
-                    logger.warning(
-                        f"Failed to extract {year} R{round_number} {session_type}"
-                    )
+                    logger.warning(f"Failed to extract {year} R{round_number} {session_type}")
                     success = False
                     continue
 
@@ -183,14 +181,11 @@ class IngestionOrchestrator:
                         success = False
 
                 logger.info(
-                    f"Completed {year} R{round_number} {session_type}: "
-                    f"{session_data.event_name}"
+                    f"Completed {year} R{round_number} {session_type}: {session_data.event_name}"
                 )
 
             except Exception as e:
-                logger.error(
-                    f"Error ingesting {year} R{round_number} {session_type}: {e}"
-                )
+                logger.error(f"Error ingesting {year} R{round_number} {session_type}: {e}")
                 success = False
 
         return success

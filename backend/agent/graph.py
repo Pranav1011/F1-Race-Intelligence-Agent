@@ -38,11 +38,9 @@ from collections import OrderedDict
 from functools import partial
 from typing import Any
 
-from langgraph.graph import END, StateGraph
 from langchain_core.messages import HumanMessage
+from langgraph.graph import END, StateGraph
 
-from agent.state import EnhancedAgentState, create_initial_state, reset_turn_state
-from agent.preflight import DataServicePreflight
 from agent.llm import (
     DEFAULT_OLLAMA_BASE_URL,
     DEFAULT_OLLAMA_MODEL,
@@ -51,20 +49,22 @@ from agent.llm import (
     LLMUnavailableError,
     ModelNotPulledError,
 )
-from agent.nodes.evaluate import is_failed_result
 from agent.nodes import (
-    understand_query,
-    plan_data_retrieval,
-    execute_tools,
-    process_data,
-    evaluate_data,
-    should_continue,
     enrich_context,
+    evaluate_data,
+    execute_tools,
     generate_response,
+    plan_data_retrieval,
+    process_data,
+    should_continue,
+    understand_query,
     validate_response,
 )
-from agent.tools.timescale_tools import TIMESCALE_TOOLS
+from agent.nodes.evaluate import is_failed_result
+from agent.preflight import DataServicePreflight
+from agent.state import EnhancedAgentState, create_initial_state, reset_turn_state
 from agent.tools.neo4j_tools import NEO4J_TOOLS
+from agent.tools.timescale_tools import TIMESCALE_TOOLS
 from agent.tools.vector_tools import VECTOR_TOOLS
 
 logger = logging.getLogger(__name__)

@@ -11,8 +11,9 @@ Uses Langfuse v3 API with OpenTelemetry-based tracing.
 
 import logging
 import os
-from contextlib import contextmanager
-from typing import Any, Generator
+from collections.abc import Generator
+from contextlib import contextmanager, suppress
+from typing import Any
 
 from langfuse import Langfuse, observe
 
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 # Try to import LangChain callback handler (optional - requires langfuse[langchain])
 try:
     from langfuse.callback import CallbackHandler
+
     LANGCHAIN_CALLBACK_AVAILABLE = True
 except ImportError:
     CallbackHandler = None
@@ -289,10 +291,8 @@ class LangfuseTracer:
             yield None
         finally:
             if span_ctx:
-                try:
+                with suppress(Exception):
                     span_ctx.__exit__(None, None, None)
-                except Exception:
-                    pass
 
     def score_current_trace(
         self,

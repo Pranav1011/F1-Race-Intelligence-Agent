@@ -2,17 +2,18 @@
 Tests for Redis caching layer.
 """
 
-import pytest
 import json
 import zlib
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
+
+import pytest
 
 # Test the cache module functions
 from db.cache import (
-    _generate_cache_key,
+    CACHE_TTL,
     _compress,
     _decompress,
-    CACHE_TTL,
+    _generate_cache_key,
 )
 
 
@@ -128,7 +129,7 @@ class TestCacheOperations:
         from db.cache import cache_get
 
         # With _redis_pool = None, should return None
-        with patch('db.cache._redis_pool', None):
+        with patch("db.cache._redis_pool", None):
             result = await cache_get("test_key")
             assert result is None
 
@@ -137,7 +138,7 @@ class TestCacheOperations:
         """Test cache_set returns False when Redis not initialized."""
         from db.cache import cache_set
 
-        with patch('db.cache._redis_pool', None):
+        with patch("db.cache._redis_pool", None):
             result = await cache_set("test_key", {"data": "test"})
             assert result is False
 
@@ -150,6 +151,6 @@ class TestCacheStats:
         """Test cache_stats when not connected."""
         from db.cache import cache_stats
 
-        with patch('db.cache._redis_pool', None):
+        with patch("db.cache._redis_pool", None):
             result = await cache_stats()
             assert result["status"] == "disconnected"

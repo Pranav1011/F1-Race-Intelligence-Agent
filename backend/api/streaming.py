@@ -9,13 +9,12 @@ Provides:
 
 import random
 from dataclasses import dataclass
-from enum import Enum
-from typing import Any
+from enum import StrEnum
 
 from starlette.websockets import WebSocketDisconnect
 
 
-class StreamStage(str, Enum):
+class StreamStage(StrEnum):
     """Stages in the agent processing pipeline."""
 
     PREPROCESSING = "preprocessing"

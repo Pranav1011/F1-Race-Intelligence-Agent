@@ -5,14 +5,15 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agent.schemas.query import QueryUnderstanding
 from agent.llm import LLMRouter
+from agent.schemas.query import QueryUnderstanding
 
 logger = logging.getLogger(__name__)
 
 # Observability imports (optional - graceful degradation)
 try:
     from observability.sentry_integration import add_breadcrumb
+
     SENTRY_AVAILABLE = True
 except ImportError:
     SENTRY_AVAILABLE = False
@@ -74,6 +75,7 @@ async def validate_response(state: dict, llm_router: LLMRouter) -> dict[str, Any
 
     # Get the original query
     from agent.nodes.understand import get_last_human_message
+
     user_query = get_last_human_message(state)
 
     # Add breadcrumb for observability
@@ -111,10 +113,12 @@ async def validate_response(state: dict, llm_router: LLMRouter) -> dict[str, Any
         )
 
         # Use fast model for validation
-        response = await llm_router.ainvoke([
-            SystemMessage(content=VALIDATION_SYSTEM),
-            HumanMessage(content=prompt),
-        ])
+        response = await llm_router.ainvoke(
+            [
+                SystemMessage(content=VALIDATION_SYSTEM),
+                HumanMessage(content=prompt),
+            ]
+        )
 
         # Parse validation result
         validation_result = _parse_validation_response(response.content)
@@ -141,6 +145,7 @@ async def validate_response(state: dict, llm_router: LLMRouter) -> dict[str, Any
         logger.error(f"Error in VALIDATE node: {e}")
         if SENTRY_AVAILABLE:
             from observability.sentry_integration import capture_exception
+
             capture_exception(e, extra={"node": "validate"})
 
         # Don't block response on validation errors
@@ -171,7 +176,7 @@ def _parse_validation_response(response: str) -> dict:
     try:
         # Try to extract JSON from response
         # Look for JSON object pattern
-        json_match = re.search(r'\{[^{}]*\}', response, re.DOTALL)
+        json_match = re.search(r"\{[^{}]*\}", response, re.DOTALL)
         if json_match:
             result = json.loads(json_match.group())
 
@@ -217,7 +222,8 @@ def quick_validate(state: dict) -> dict[str, Any]:
 
     # Check for numbers (data should have specific values)
     import re
-    numbers = re.findall(r'\d+\.?\d*', analysis_result)
+
+    numbers = re.findall(r"\d+\.?\d*", analysis_result)
     if len(numbers) < 3:
         issues.append("Response lacks specific data points")
         score -= 0.2
@@ -226,7 +232,9 @@ def quick_validate(state: dict) -> dict[str, Any]:
     if understanding.drivers:
         mentioned = sum(1 for d in understanding.drivers if d.upper() in analysis_result.upper())
         if mentioned < len(understanding.drivers):
-            issues.append(f"Not all requested drivers mentioned ({mentioned}/{len(understanding.drivers)})")
+            issues.append(
+                f"Not all requested drivers mentioned ({mentioned}/{len(understanding.drivers)})"
+            )
             score -= 0.1
 
     # Check for hedging/uncertainty language when appropriate

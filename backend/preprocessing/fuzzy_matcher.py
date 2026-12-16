@@ -186,10 +186,7 @@ class FuzzyMatcher:
         Args:
             data_dir: Path to directory containing JSON data files
         """
-        if data_dir is None:
-            data_dir = Path(__file__).parent.parent / "data"
-        else:
-            data_dir = Path(data_dir)
+        data_dir = Path(__file__).parent.parent / "data" if data_dir is None else Path(data_dir)
 
         self.drivers = self._load_drivers(data_dir / "drivers.json")
         self.teams = self._load_teams(data_dir / "teams.json")
@@ -446,15 +443,13 @@ class FuzzyMatcher:
 
         # Try team
         team_result = self.match_team(text, max_distance)
-        if team_result:
-            if result is None or team_result.confidence > result.confidence:
-                result = team_result
+        if team_result and (result is None or team_result.confidence > result.confidence):
+            result = team_result
 
         # Try circuit
         circuit_result = self.match_circuit(text, max_distance)
-        if circuit_result:
-            if result is None or circuit_result.confidence > result.confidence:
-                result = circuit_result
+        if circuit_result and (result is None or circuit_result.confidence > result.confidence):
+            result = circuit_result
 
         return result
 

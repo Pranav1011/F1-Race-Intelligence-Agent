@@ -305,17 +305,12 @@ class FastF1Extractor:
 
     def _get_session_types(self, event_format: str) -> list[str]:
         """Get session types for an event format."""
-        if event_format == "conventional":
-            return ["FP1", "FP2", "FP3", "Q", "R"]
-        elif event_format == "sprint":
-            return ["FP1", "Q", "SQ", "S", "R"]
-        elif event_format == "sprint_shootout":
-            return ["FP1", "Q", "SS", "S", "R"]
-        elif event_format == "sprint_qualifying":
-            return ["FP1", "SQ", "S", "Q", "R"]
-        else:
-            # Fallback - at minimum we have a race
-            return ["R"]
+        return {
+            "conventional": ["FP1", "FP2", "FP3", "Q", "R"],
+            "sprint": ["FP1", "Q", "SQ", "S", "R"],
+            "sprint_shootout": ["FP1", "Q", "SS", "S", "R"],
+            "sprint_qualifying": ["FP1", "SQ", "S", "Q", "R"],
+        }.get(event_format, ["R"])
 
     def extract_race_only(
         self, year: int, round_number: int, include_telemetry: bool = True

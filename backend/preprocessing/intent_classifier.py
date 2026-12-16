@@ -7,10 +7,9 @@ Pre-LLM classification to:
 - Reduce token usage for obvious queries
 """
 
-import re
 import logging
+import re
 from dataclasses import dataclass, field
-from typing import Literal
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +17,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ClassifiedIntent:
     """Result of intent classification."""
+
     intent: str
     confidence: float  # 0.0 to 1.0
     suggested_tools: list[str] = field(default_factory=list)
@@ -94,7 +94,11 @@ INTENT_PATTERNS = {
             r"\bgrid\s+position\b",
             r"\bq1|q2|q3\b",
         ],
-        "tools": ["get_qualifying_stats", "get_qualifying_improvement", "get_pole_to_win_conversion"],
+        "tools": [
+            "get_qualifying_stats",
+            "get_qualifying_improvement",
+            "get_pole_to_win_conversion",
+        ],
         "simple": False,
     },
     "overtaking": {
@@ -160,7 +164,11 @@ INTENT_PATTERNS = {
             r"\brecent(?:ly)?\b",
             r"\bseason\s+(?:so\s+far|progress)\b",
         ],
-        "tools": ["get_performance_trend", "get_championship_momentum", "get_season_phase_performance"],
+        "tools": [
+            "get_performance_trend",
+            "get_championship_momentum",
+            "get_season_phase_performance",
+        ],
         "simple": False,
     },
     "general": {
@@ -180,8 +188,7 @@ class IntentClassifier:
         self.compiled_patterns = {}
         for intent, config in INTENT_PATTERNS.items():
             self.compiled_patterns[intent] = [
-                re.compile(p, re.IGNORECASE)
-                for p in config["patterns"]
+                re.compile(p, re.IGNORECASE) for p in config["patterns"]
             ]
 
     def classify(self, query: str) -> ClassifiedIntent:
@@ -238,19 +245,13 @@ class IntentClassifier:
             hints=hints,
         )
 
-    def _build_hints(
-        self,
-        query: str,
-        primary_intent: str,
-        scores: dict[str, float]
-    ) -> dict:
+    def _build_hints(self, query: str, primary_intent: str, scores: dict[str, float]) -> dict:
         """Build hints to help the LLM."""
         hints = {
             "primary_intent": primary_intent,
             "secondary_intents": [
-                intent for intent, score in sorted(
-                    scores.items(), key=lambda x: x[1], reverse=True
-                )[:3]
+                intent
+                for intent, score in sorted(scores.items(), key=lambda x: x[1], reverse=True)[:3]
                 if score > 0.2 and intent != primary_intent
             ],
         }

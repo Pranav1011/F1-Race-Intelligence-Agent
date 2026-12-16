@@ -1,7 +1,6 @@
 """Lap time processing and statistics."""
 
 import statistics
-from typing import Any
 
 from agent.schemas.analysis import LapAnalysis
 
@@ -60,11 +59,15 @@ def calculate_lap_statistics(laps: list[dict], driver: str) -> LapAnalysis:
     # Find fastest lap
     fastest_lap = min(lap_times) if lap_times else None
     fastest_lap_idx = lap_times.index(fastest_lap) if fastest_lap else None
-    fastest_lap_number = laps[fastest_lap_idx]["lap_number"] if fastest_lap_idx is not None else None
+    fastest_lap_number = (
+        laps[fastest_lap_idx]["lap_number"] if fastest_lap_idx is not None else None
+    )
 
     # Calculate average (excluding slowest 10% for outliers like safety car)
     sorted_times = sorted(lap_times)
-    clean_times = sorted_times[:int(len(sorted_times) * 0.9)] if len(sorted_times) > 10 else sorted_times
+    clean_times = (
+        sorted_times[: int(len(sorted_times) * 0.9)] if len(sorted_times) > 10 else sorted_times
+    )
     average_pace = statistics.mean(clean_times) if clean_times else None
 
     # Calculate consistency (std deviation)

@@ -2,36 +2,27 @@
 Tests for strategy simulator logic.
 """
 
-import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
-
 
 class TestStrategySimulatorLogic:
     """Tests for strategy simulator calculation logic."""
 
     def test_degradation_rates(self):
         """Test tire degradation rates are reasonable."""
-        DEG_RATES = {
-            "SOFT": 0.08,
-            "MEDIUM": 0.05,
-            "HARD": 0.03,
-            "INTERMEDIATE": 0.04,
-            "WET": 0.02
-        }
+        deg_rates = {"SOFT": 0.08, "MEDIUM": 0.05, "HARD": 0.03, "INTERMEDIATE": 0.04, "WET": 0.02}
 
         # Soft should degrade fastest
-        assert DEG_RATES["SOFT"] > DEG_RATES["MEDIUM"]
-        assert DEG_RATES["MEDIUM"] > DEG_RATES["HARD"]
+        assert deg_rates["SOFT"] > deg_rates["MEDIUM"]
+        assert deg_rates["MEDIUM"] > deg_rates["HARD"]
 
         # Wet should degrade slowest (grooved tires)
-        assert DEG_RATES["WET"] < DEG_RATES["INTERMEDIATE"]
+        assert deg_rates["WET"] < deg_rates["INTERMEDIATE"]
 
     def test_pit_stop_loss_reasonable(self):
         """Test pit stop time loss is in reasonable range."""
-        PIT_STOP_LOSS = 23.0  # seconds
+        pit_stop_loss = 23.0  # seconds
 
         # Typical F1 pit stop delta is 20-25 seconds
-        assert 18.0 <= PIT_STOP_LOSS <= 28.0
+        assert 18.0 <= pit_stop_loss <= 28.0
 
     def test_stint_time_calculation(self):
         """Test stint time calculation logic."""
@@ -54,16 +45,16 @@ class TestStrategySimulatorLogic:
 
     def test_position_change_estimation(self):
         """Test position change estimation logic."""
-        SECONDS_PER_POSITION = 0.5
+        seconds_per_position = 0.5
 
         # 5 seconds faster should gain ~10 positions
         time_delta = -5.0  # negative = faster
-        estimated_gain = -round(time_delta / SECONDS_PER_POSITION)
+        estimated_gain = -round(time_delta / seconds_per_position)
         assert estimated_gain == 10
 
         # 3 seconds slower should lose ~6 positions
         time_delta = 3.0
-        estimated_loss = -round(time_delta / SECONDS_PER_POSITION)
+        estimated_loss = -round(time_delta / seconds_per_position)
         assert estimated_loss == -6
 
 
@@ -83,9 +74,9 @@ class TestStrategySimulatorInputValidation:
     def test_session_id_format(self):
         """Test session ID format validation."""
         valid_session_ids = [
-            "2024_1_R",   # 2024 Round 1 Race
+            "2024_1_R",  # 2024 Round 1 Race
             "2023_22_Q",  # 2023 Round 22 Qualifying
-            "2021_5_FP1", # 2021 Round 5 FP1
+            "2021_5_FP1",  # 2021 Round 5 FP1
         ]
 
         for session_id in valid_session_ids:
@@ -160,7 +151,7 @@ class TestSimulatorOutputFormat:
         ]
 
         # This documents expected structure
-        for field in required_fields:
+        for field in required_fields + simulation_fields + comparison_fields:
             assert isinstance(field, str)
 
     def test_time_delta_description_format(self):
@@ -179,15 +170,27 @@ class TestSimulatorOutputFormat:
         """Test position change description formatting."""
         # Gain positions
         change = 3
-        desc = f"{'Gain' if change > 0 else 'Lose'} ~{abs(change)} position(s)" if change != 0 else "Similar position"
+        desc = (
+            f"{'Gain' if change > 0 else 'Lose'} ~{abs(change)} position(s)"
+            if change != 0
+            else "Similar position"
+        )
         assert desc == "Gain ~3 position(s)"
 
         # Lose positions
         change = -2
-        desc = f"{'Gain' if change > 0 else 'Lose'} ~{abs(change)} position(s)" if change != 0 else "Similar position"
+        desc = (
+            f"{'Gain' if change > 0 else 'Lose'} ~{abs(change)} position(s)"
+            if change != 0
+            else "Similar position"
+        )
         assert desc == "Lose ~2 position(s)"
 
         # No change
         change = 0
-        desc = f"{'Gain' if change > 0 else 'Lose'} ~{abs(change)} position(s)" if change != 0 else "Similar position"
+        desc = (
+            f"{'Gain' if change > 0 else 'Lose'} ~{abs(change)} position(s)"
+            if change != 0
+            else "Similar position"
+        )
         assert desc == "Similar position"

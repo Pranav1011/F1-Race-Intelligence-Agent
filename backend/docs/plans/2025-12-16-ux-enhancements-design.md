@@ -164,12 +164,9 @@ GENERATE:   "Generating response..."
 ```python
 class StatusEmitter:
     async def emit(self, message: str, step: int, total: int):
-        await self.websocket.send_json({
-            "type": "status",
-            "message": message,
-            "step": step,
-            "total": total
-        })
+        await self.websocket.send_json(
+            {"type": "status", "message": message, "step": step, "total": total}
+        )
 ```
 
 ---

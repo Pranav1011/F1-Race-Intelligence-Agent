@@ -86,9 +86,7 @@ class UserMemory:
         if self.llm_provider == "ollama":
             return {
                 "model": self.llm_config.get("model", "llama3.2"),
-                "ollama_base_url": self.llm_config.get(
-                    "ollama_base_url", "http://ollama:11434"
-                ),
+                "ollama_base_url": self.llm_config.get("ollama_base_url", "http://ollama:11434"),
                 "temperature": self.llm_config.get("temperature", 0.1),
             }
         elif self.llm_provider == "groq":

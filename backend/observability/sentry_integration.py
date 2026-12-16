@@ -9,7 +9,6 @@ Provides:
 
 import logging
 import os
-from typing import Any
 
 import sentry_sdk
 from sentry_sdk.integrations.asyncio import AsyncioIntegration
@@ -203,12 +202,14 @@ def set_user_context(
         username: Username
         ip_address: IP address
     """
-    sentry_sdk.set_user({
-        "id": user_id,
-        "email": email,
-        "username": username,
-        "ip_address": ip_address,
-    })
+    sentry_sdk.set_user(
+        {
+            "id": user_id,
+            "email": email,
+            "username": username,
+            "ip_address": ip_address,
+        }
+    )
 
 
 def clear_user_context():

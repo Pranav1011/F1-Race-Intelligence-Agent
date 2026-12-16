@@ -6,21 +6,22 @@ Includes Redis caching for fast repeated queries.
 Includes validation for year ranges, driver participation, and data availability.
 """
 
+import contextlib
 import logging
 
 import asyncpg
 from langchain_core.tools import tool
 
-from db.cache import cache_get, cache_set, _generate_cache_key, CACHE_TTL
 from agent.validation import (
-    validate_year,
-    validate_driver,
-    validate_race_name,
+    check_driver_in_result,
     normalize_driver_id,
     normalize_race_name,
-    check_driver_in_result,
     suggest_alternatives_for_empty_result,
+    validate_driver,
+    validate_race_name,
+    validate_year,
 )
+from db.cache import CACHE_TTL, _generate_cache_key, cache_get, cache_set
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,9 @@ async def get_lap_times(
         Returns error dict with suggestions if validation fails or no data found.
     """
     if not _pool:
-        return [{"error": "Database connection not initialized", "code": "DATABASE_CONNECTION_ERROR"}]
+        return [
+            {"error": "Database connection not initialized", "code": "DATABASE_CONNECTION_ERROR"}
+        ]
 
     # Validate inputs
     year_validation = validate_year(year)
@@ -139,19 +142,20 @@ async def get_lap_times(
         # Validate results
         if not results:
             suggestions = suggest_alternatives_for_empty_result(
-                "lap_times",
-                {"year": year, "driver_id": driver_id, "event_name": event_name}
+                "lap_times", {"year": year, "driver_id": driver_id, "event_name": event_name}
             )
-            return [{
-                "error": "No lap time data found for the specified criteria",
-                "code": "NO_TELEMETRY_DATA",
-                "suggestions": suggestions,
-                "query_params": {
-                    "driver": norm_driver,
-                    "year": year,
-                    "race": norm_race,
+            return [
+                {
+                    "error": "No lap time data found for the specified criteria",
+                    "code": "NO_TELEMETRY_DATA",
+                    "suggestions": suggestions,
+                    "query_params": {
+                        "driver": norm_driver,
+                        "year": year,
+                        "race": norm_race,
+                    },
                 }
-            }]
+            ]
 
         # If driver was specified, verify they're in results
         if norm_driver:
@@ -191,7 +195,9 @@ async def get_pit_stops(
         Pit stop time is calculated as the difference from the average lap time.
     """
     if not _pool:
-        return [{"error": "Database connection not initialized", "code": "DATABASE_CONNECTION_ERROR"}]
+        return [
+            {"error": "Database connection not initialized", "code": "DATABASE_CONNECTION_ERROR"}
+        ]
 
     # Validate inputs
     year_validation = validate_year(year)
@@ -296,32 +302,41 @@ async def get_pit_stops(
             rows = await conn.fetch(query, *params)
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "year": row["year"],
-                    "race": row["race"],
-                    "circuit": row["circuit"],
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "pit_lap": row["pit_lap"],
-                    "pit_stop_time_seconds": float(row["pit_stop_time"]) if row["pit_stop_time"] else None,
-                    "from_compound": row["from_compound"],
-                    "to_compound": row["to_compound"],
-                    "stint": row["stint_number"],
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "year": row["year"],
+                        "race": row["race"],
+                        "circuit": row["circuit"],
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "pit_lap": row["pit_lap"],
+                        "pit_stop_time_seconds": float(row["pit_stop_time"])
+                        if row["pit_stop_time"]
+                        else None,
+                        "from_compound": row["from_compound"],
+                        "to_compound": row["to_compound"],
+                        "stint": row["stint_number"],
+                    }
+                )
 
         if not results:
-            suggestions = ["Try a different year or race", "Check if the race has been loaded into the database"]
-            return [{
-                "error": "No pit stop data found for the specified criteria",
-                "code": "NO_PIT_STOP_DATA",
-                "suggestions": suggestions,
-                "query_params": {
-                    "year": year,
-                    "race": norm_race,
-                    "driver": norm_driver,
+            suggestions = [
+                "Try a different year or race",
+                "Check if the race has been loaded into the database",
+            ]
+            return [
+                {
+                    "error": "No pit stop data found for the specified criteria",
+                    "code": "NO_PIT_STOP_DATA",
+                    "suggestions": suggestions,
+                    "query_params": {
+                        "year": year,
+                        "race": norm_race,
+                        "driver": norm_driver,
+                    },
                 }
-            }]
+            ]
 
         return results
 
@@ -399,7 +414,7 @@ async def compare_driver_pace(
         return {
             "error": "At least 2 drivers required for comparison",
             "code": "INVALID_PARAMETER",
-            "suggestion": "Provide a list of 2 or more driver codes (e.g., ['VER', 'HAM'])"
+            "suggestion": "Provide a list of 2 or more driver codes (e.g., ['VER', 'HAM'])",
         }
 
     # Validate and normalize driver IDs
@@ -457,21 +472,19 @@ async def compare_driver_pace(
             # Check if session exists
             async with _pool.acquire() as conn:
                 session_check = await conn.fetchrow(
-                    "SELECT event_name, year FROM sessions WHERE session_id = $1",
-                    session_id
+                    "SELECT event_name, year FROM sessions WHERE session_id = $1", session_id
                 )
 
             if not session_check:
                 return {
                     "error": f"Session '{session_id}' not found",
                     "code": "SESSION_NOT_FOUND",
-                    "suggestion": "Session IDs are formatted as '{year}_{round}_{type}' (e.g., '2024_1_R' for 2024 Bahrain Race)"
+                    "suggestion": "Session IDs are formatted as '{year}_{round}_{type}' (e.g., '2024_1_R' for 2024 Bahrain Race)",
                 }
 
             # Get drivers who did participate
             participants = await conn.fetch(
-                "SELECT DISTINCT driver_id FROM lap_times WHERE session_id = $1",
-                session_id
+                "SELECT DISTINCT driver_id FROM lap_times WHERE session_id = $1", session_id
             )
             participant_list = [r["driver_id"] for r in participants]
 
@@ -480,7 +493,7 @@ async def compare_driver_pace(
                 "code": "DRIVER_NOT_IN_RACE",
                 "requested_drivers": normalized_drivers,
                 "available_drivers": participant_list[:10],
-                "suggestion": "These drivers were in this session. Try comparing some of them."
+                "suggestion": "These drivers were in this session. Try comparing some of them.",
             }
 
         # Some but not all drivers found - return results with warning
@@ -491,11 +504,13 @@ async def compare_driver_pace(
         }
 
         if missing_drivers:
-            response["warnings"] = [{
-                "code": "DRIVER_NOT_IN_RACE",
-                "message": f"Driver(s) not found in this session: {', '.join(missing_drivers)}",
-                "missing_drivers": missing_drivers,
-            }]
+            response["warnings"] = [
+                {
+                    "code": "DRIVER_NOT_IN_RACE",
+                    "message": f"Driver(s) not found in this session: {', '.join(missing_drivers)}",
+                    "missing_drivers": missing_drivers,
+                }
+            ]
 
         if validation_errors:
             response["validation_warnings"] = validation_errors
@@ -730,6 +745,7 @@ async def get_available_sessions(
 # FAST TOOLS (using materialized views)
 # ============================================================
 
+
 @tool
 async def get_head_to_head(
     driver_1: str,
@@ -752,7 +768,9 @@ async def get_head_to_head(
         Returns error with suggestions if drivers not found or didn't race together.
     """
     if not _pool:
-        return [{"error": "Database connection not initialized", "code": "DATABASE_CONNECTION_ERROR"}]
+        return [
+            {"error": "Database connection not initialized", "code": "DATABASE_CONNECTION_ERROR"}
+        ]
 
     # Validate inputs
     year_validation = validate_year(year)
@@ -773,11 +791,13 @@ async def get_head_to_head(
 
     # Check if comparing same driver
     if d1_norm == d2_norm:
-        return [{
-            "error": f"Cannot compare {d1_norm} to themselves",
-            "code": "INVALID_COMPARISON",
-            "suggestion": "Please provide two different drivers for comparison"
-        }]
+        return [
+            {
+                "error": f"Cannot compare {d1_norm} to themselves",
+                "code": "INVALID_COMPARISON",
+                "suggestion": "Please provide two different drivers for comparison",
+            }
+        ]
 
     # Normalize driver order (alphabetical in materialized view)
     d1, d2 = sorted([d1_norm, d2_norm])
@@ -835,7 +855,7 @@ async def get_head_to_head(
                 "driver1": d1_norm,
                 "driver2": d2_norm,
                 "year": year,
-                "race": event_name
+                "race": event_name,
             }
 
             # Check if either driver has any data in the specified year
@@ -865,16 +885,23 @@ async def get_head_to_head(
             if found_drivers and found_years:
                 if year and year not in found_years:
                     available_years = sorted(found_years, reverse=True)[:5]
-                    suggestions.append(f"Data available for: {', '.join(map(str, available_years))}")
+                    suggestions.append(
+                        f"Data available for: {', '.join(map(str, available_years))}"
+                    )
                 else:
-                    suggestions.append(f"{d1} and {d2} may not have raced together in comparable sessions")
+                    suggestions.append(
+                        f"{d1} and {d2} may not have raced together in comparable sessions"
+                    )
 
-            return [{
-                "error": f"No head-to-head data found for {d1_norm} vs {d2_norm}" + (f" in {year}" if year else ""),
-                "code": "NO_COMPARISON_DATA",
-                "suggestions": suggestions or ["Try different drivers or a different year"],
-                "query_params": error_context
-            }]
+            return [
+                {
+                    "error": f"No head-to-head data found for {d1_norm} vs {d2_norm}"
+                    + (f" in {year}" if year else ""),
+                    "code": "NO_COMPARISON_DATA",
+                    "suggestions": suggestions or ["Try different drivers or a different year"],
+                    "query_params": error_context,
+                }
+            ]
 
         # Cache the result
         await cache_set(cache_key, result, CACHE_TTL["head_to_head"])
@@ -1150,9 +1177,25 @@ ALLOWED_SQL_PATTERNS = [
 ]
 
 BLOCKED_SQL_PATTERNS = [
-    "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE", "TRUNCATE",
-    "GRANT", "REVOKE", "EXECUTE", "COPY", "VACUUM", "REINDEX",
-    "--", ";--", "/*", "*/", "@@", "@",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "DROP",
+    "ALTER",
+    "CREATE",
+    "TRUNCATE",
+    "GRANT",
+    "REVOKE",
+    "EXECUTE",
+    "COPY",
+    "VACUUM",
+    "REINDEX",
+    "--",
+    ";--",
+    "/*",
+    "*/",
+    "@@",
+    "@",
 ]
 
 # Database schema documentation for LLM
@@ -1299,7 +1342,10 @@ async def query_f1_database(
             }
 
     except asyncpg.exceptions.QueryCanceledError:
-        return {"error": "Query timed out (>10 seconds). Try adding more filters or LIMIT.", "rows": []}
+        return {
+            "error": "Query timed out (>10 seconds). Try adding more filters or LIMIT.",
+            "rows": [],
+        }
     except Exception as e:
         logger.error(f"Text-to-SQL error: {e}")
         return {"error": str(e), "rows": []}
@@ -1321,13 +1367,14 @@ async def get_database_schema() -> str:
 # STRATEGY SIMULATOR (What-If Scenarios)
 # ============================================================
 
+
 @tool
 async def simulate_pit_strategy(
     session_id: str,
     driver_id: str,
     actual_pit_laps: list[int] | None = None,
-    alternative_pit_laps: list[int] = [],
-    alternative_compounds: list[str] = [],
+    alternative_pit_laps: list[int] | None = None,
+    alternative_compounds: list[str] | None = None,
 ) -> dict:
     """
     Simulate alternative pit strategy and estimate the outcome.
@@ -1351,14 +1398,18 @@ async def simulate_pit_strategy(
     try:
         async with _pool.acquire() as conn:
             # Get actual race data for the driver
-            lap_data = await conn.fetch("""
+            lap_data = await conn.fetch(
+                """
                 SELECT
                     lap_number, lap_time_seconds, compound, tire_life, stint, position
                 FROM lap_times
                 WHERE session_id = $1 AND driver_id = $2
                     AND lap_time_seconds > 60 AND lap_time_seconds < 200
                 ORDER BY lap_number
-            """, session_id, driver)
+            """,
+                session_id,
+                driver,
+            )
 
             if not lap_data:
                 return {"error": f"No lap data found for {driver} in {session_id}"}
@@ -1370,11 +1421,12 @@ async def simulate_pit_strategy(
             if actual_pit_laps is None:
                 actual_pit_laps = []
                 for i in range(1, len(laps)):
-                    if laps[i]["stint"] != laps[i-1]["stint"]:
+                    if laps[i]["stint"] != laps[i - 1]["stint"]:
                         actual_pit_laps.append(laps[i]["lap_number"])
 
             # Get tire degradation rates by compound
-            deg_rates = await conn.fetch("""
+            deg_rates = await conn.fetch(
+                """
                 SELECT
                     compound,
                     AVG(lap_time_seconds) as avg_pace,
@@ -1384,12 +1436,14 @@ async def simulate_pit_strategy(
                 WHERE session_id = $1
                     AND lap_time_seconds > 60 AND lap_time_seconds < 200
                 GROUP BY compound
-            """, session_id)
+            """,
+                session_id,
+            )
 
             compound_pace = {row["compound"]: row["avg_pace"] for row in deg_rates}
 
             # Estimate pit stop time loss
-            PIT_STOP_LOSS = 23.0  # seconds (typical pit stop delta)
+            pit_stop_loss = 23.0  # seconds (typical pit stop delta)
 
             # Calculate actual race time
             actual_time = sum(lap["lap_time_seconds"] for lap in laps if lap["lap_time_seconds"])
@@ -1409,6 +1463,7 @@ async def simulate_pit_strategy(
                 }
 
             # Build stint structure for alternative strategy
+            alternative_compounds = alternative_compounds or []
             alt_pit_laps = sorted(alternative_pit_laps)
             alt_stints = []
             prev_lap = 1
@@ -1426,36 +1481,44 @@ async def simulate_pit_strategy(
                 base_pace = compound_pace.get(compound, 95.0)
 
                 # Simple degradation model: pace degrades ~0.05s per lap on tires
-                DEG_RATES = {"SOFT": 0.08, "MEDIUM": 0.05, "HARD": 0.03, "INTERMEDIATE": 0.04, "WET": 0.02}
-                deg_rate = DEG_RATES.get(compound, 0.05)
+                deg_rates = {
+                    "SOFT": 0.08,
+                    "MEDIUM": 0.05,
+                    "HARD": 0.03,
+                    "INTERMEDIATE": 0.04,
+                    "WET": 0.02,
+                }
+                deg_rate = deg_rates.get(compound, 0.05)
 
                 stint_time = 0
                 for lap_in_stint in range(stint_length):
                     lap_time = base_pace + (lap_in_stint * deg_rate)
                     stint_time += lap_time
 
-                alt_stints.append({
-                    "stint": i + 1,
-                    "start_lap": stint_start,
-                    "end_lap": stint_end,
-                    "length": stint_length,
-                    "compound": compound,
-                    "estimated_time": round(stint_time, 3),
-                })
+                alt_stints.append(
+                    {
+                        "stint": i + 1,
+                        "start_lap": stint_start,
+                        "end_lap": stint_end,
+                        "length": stint_length,
+                        "compound": compound,
+                        "estimated_time": round(stint_time, 3),
+                    }
+                )
 
                 prev_lap = pit_lap + 1
 
             # Calculate alternative total time
             alt_race_time = sum(s["estimated_time"] for s in alt_stints)
-            alt_pit_time = len(alt_pit_laps) * PIT_STOP_LOSS
+            alt_pit_time = len(alt_pit_laps) * pit_stop_loss
             alt_total_time = alt_race_time + alt_pit_time
 
             # Compare to actual
             time_delta = alt_total_time - actual_time
 
             # Estimate position change (~0.3s per position in midfield)
-            SECONDS_PER_POSITION = 0.5
-            estimated_position_change = -round(time_delta / SECONDS_PER_POSITION)
+            seconds_per_position = 0.5
+            estimated_position_change = -round(time_delta / seconds_per_position)
 
             return {
                 "driver": driver,
@@ -1474,10 +1537,12 @@ async def simulate_pit_strategy(
                     "time_delta": round(time_delta, 3),
                     "delta_description": f"{'+' if time_delta > 0 else ''}{time_delta:.3f}s vs actual",
                     "estimated_position_change": estimated_position_change,
-                    "position_description": f"{'Gain' if estimated_position_change > 0 else 'Lose'} ~{abs(estimated_position_change)} position(s)" if estimated_position_change != 0 else "Similar position",
+                    "position_description": f"{'Gain' if estimated_position_change > 0 else 'Lose'} ~{abs(estimated_position_change)} position(s)"
+                    if estimated_position_change != 0
+                    else "Similar position",
                 },
                 "assumptions": {
-                    "pit_stop_loss": PIT_STOP_LOSS,
+                    "pit_stop_loss": pit_stop_loss,
                     "degradation_model": "Linear approximation based on compound",
                     "note": "This is a simplified simulation. Real outcomes depend on traffic, safety cars, and competitor strategies.",
                 },
@@ -1543,13 +1608,16 @@ async def find_similar_race_scenarios(
                     LIMIT $2
                 """
                 rows = await conn.fetch(query, year, limit)
-                results = [{
-                    "scenario": "Undercut success",
-                    "session": f"{row['year']} {row['event_name']}",
-                    "driver": row["driver_id"],
-                    "pit_lap": row["pit_lap"],
-                    "positions_gained": row["pos_before"] - row["pos_after"],
-                } for row in rows]
+                results = [
+                    {
+                        "scenario": "Undercut success",
+                        "session": f"{row['year']} {row['event_name']}",
+                        "driver": row["driver_id"],
+                        "pit_lap": row["pit_lap"],
+                        "positions_gained": row["pos_before"] - row["pos_after"],
+                    }
+                    for row in rows
+                ]
 
             # Scenario: One-stop vs two-stop
             elif "one stop" in scenario_lower or "two stop" in scenario_lower:
@@ -1571,16 +1639,23 @@ async def find_similar_race_scenarios(
                     LIMIT $2
                 """
                 rows = await conn.fetch(query, year, limit)
-                results = [{
-                    "scenario": f"{'One-stop' if row['num_stops'] == 1 else 'Two-stop'} strategy",
-                    "session": f"{row['year']} {row['event_name']}",
-                    "driver": row["driver_id"],
-                    "pit_stops": row["num_stops"] - 1,
-                    "finish_position": row["finish_position"],
-                } for row in rows]
+                results = [
+                    {
+                        "scenario": f"{'One-stop' if row['num_stops'] == 1 else 'Two-stop'} strategy",
+                        "session": f"{row['year']} {row['event_name']}",
+                        "driver": row["driver_id"],
+                        "pit_stops": row["num_stops"] - 1,
+                        "finish_position": row["finish_position"],
+                    }
+                    for row in rows
+                ]
 
             # Scenario: Position gains from start
-            elif "gained" in scenario_lower or "positions" in scenario_lower or "overtake" in scenario_lower:
+            elif (
+                "gained" in scenario_lower
+                or "positions" in scenario_lower
+                or "overtake" in scenario_lower
+            ):
                 query = """
                     SELECT
                         s.year,
@@ -1598,14 +1673,17 @@ async def find_similar_race_scenarios(
                     LIMIT $2
                 """
                 rows = await conn.fetch(query, year, limit)
-                results = [{
-                    "scenario": "Positions gained",
-                    "session": f"{row['year']} {row['event_name']}",
-                    "driver": row["driver_id"],
-                    "started": f"P{row['grid_position']}",
-                    "finished": f"P{row['finish_position']}",
-                    "positions_gained": row["positions_gained"],
-                } for row in rows]
+                results = [
+                    {
+                        "scenario": "Positions gained",
+                        "session": f"{row['year']} {row['event_name']}",
+                        "driver": row["driver_id"],
+                        "started": f"P{row['grid_position']}",
+                        "finished": f"P{row['finish_position']}",
+                        "positions_gained": row["positions_gained"],
+                    }
+                    for row in rows
+                ]
 
             # Default: Return top race results
             else:
@@ -1625,13 +1703,16 @@ async def find_similar_race_scenarios(
                     LIMIT $2
                 """
                 rows = await conn.fetch(query, year, limit)
-                results = [{
-                    "scenario": "Podium finish",
-                    "session": f"{row['year']} {row['event_name']}",
-                    "driver": row["driver_id"],
-                    "position": row["position"],
-                    "points": row["points"],
-                } for row in rows]
+                results = [
+                    {
+                        "scenario": "Podium finish",
+                        "session": f"{row['year']} {row['event_name']}",
+                        "driver": row["driver_id"],
+                        "position": row["position"],
+                        "points": row["points"],
+                    }
+                    for row in rows
+                ]
 
             if not results:
                 return [{"message": f"No matching scenarios found for: {scenario_description}"}]
@@ -1646,6 +1727,7 @@ async def find_similar_race_scenarios(
 # ============================================================
 # ADVANCED ANALYTICAL TOOLS (Season-Wide & Field Comparisons)
 # ============================================================
+
 
 @tool
 async def get_driver_vs_field(
@@ -1676,12 +1758,15 @@ async def get_driver_vs_field(
     try:
         async with _pool.acquire() as conn:
             # Get all race sessions for the year
-            sessions = await conn.fetch("""
+            sessions = await conn.fetch(
+                """
                 SELECT session_id, event_name, round_number
                 FROM sessions
                 WHERE year = $1 AND session_type = 'R'
                 ORDER BY round_number
-            """, year)
+            """,
+                year,
+            )
 
             if not sessions:
                 return {"error": f"No race data found for {year}"}
@@ -1736,7 +1821,9 @@ async def get_driver_vs_field(
                 """
                 rows = await conn.fetch(query, year)
             else:
-                return {"error": f"Unknown metric: {metric}. Use 'pace', 'positions', or 'points_per_race'"}
+                return {
+                    "error": f"Unknown metric: {metric}. Use 'pace', 'positions', or 'points_per_race'"
+                }
 
             if not rows:
                 return {"error": f"No data found for {year}"}
@@ -1755,8 +1842,12 @@ async def get_driver_vs_field(
 
             # Calculate field averages
             if metric == "pace":
-                field_avg_pace = sum(d["avg_pace"] for d in field_stats if d["avg_pace"]) / len(field_stats)
-                field_avg_consistency = sum(d["consistency"] for d in field_stats if d["consistency"]) / len(field_stats)
+                field_avg_pace = sum(d["avg_pace"] for d in field_stats if d["avg_pace"]) / len(
+                    field_stats
+                )
+                field_avg_consistency = sum(
+                    d["consistency"] for d in field_stats if d["consistency"]
+                ) / len(field_stats)
 
                 result = {
                     "year": year,
@@ -1774,7 +1865,9 @@ async def get_driver_vs_field(
                     pace_gap = stats["avg_pace"] - field_avg_pace if stats["avg_pace"] else None
                     result["target_drivers"][driver] = {
                         "avg_pace": round(stats["avg_pace"], 3) if stats["avg_pace"] else None,
-                        "consistency": round(stats["consistency"], 3) if stats["consistency"] else None,
+                        "consistency": round(stats["consistency"], 3)
+                        if stats["consistency"]
+                        else None,
                         "total_laps": stats["total_laps"],
                         "best_lap": round(stats["best_lap"], 3) if stats["best_lap"] else None,
                         "gap_to_field": round(pace_gap, 3) if pace_gap else None,
@@ -1782,7 +1875,9 @@ async def get_driver_vs_field(
                     }
 
             elif metric == "positions":
-                field_avg_pos = sum(d["avg_position"] for d in field_stats if d["avg_position"]) / len(field_stats)
+                field_avg_pos = sum(
+                    d["avg_position"] for d in field_stats if d["avg_position"]
+                ) / len(field_stats)
 
                 result = {
                     "year": year,
@@ -1796,9 +1891,13 @@ async def get_driver_vs_field(
                 }
 
                 for driver, stats in target_stats.items():
-                    pos_gap = stats["avg_position"] - field_avg_pos if stats["avg_position"] else None
+                    pos_gap = (
+                        stats["avg_position"] - field_avg_pos if stats["avg_position"] else None
+                    )
                     result["target_drivers"][driver] = {
-                        "avg_position": round(stats["avg_position"], 2) if stats["avg_position"] else None,
+                        "avg_position": round(stats["avg_position"], 2)
+                        if stats["avg_position"]
+                        else None,
                         "best_finish": stats["best_finish"],
                         "races": stats["races"],
                         "podiums": stats["podiums"],
@@ -1807,7 +1906,9 @@ async def get_driver_vs_field(
                     }
 
             elif metric == "points_per_race":
-                field_avg_ppr = sum(d["points_per_race"] for d in field_stats if d["points_per_race"]) / len(field_stats)
+                field_avg_ppr = sum(
+                    d["points_per_race"] for d in field_stats if d["points_per_race"]
+                ) / len(field_stats)
 
                 result = {
                     "year": year,
@@ -1821,14 +1922,22 @@ async def get_driver_vs_field(
                 }
 
                 for driver, stats in target_stats.items():
-                    ppr_gap = stats["points_per_race"] - field_avg_ppr if stats["points_per_race"] else None
+                    ppr_gap = (
+                        stats["points_per_race"] - field_avg_ppr
+                        if stats["points_per_race"]
+                        else None
+                    )
                     result["target_drivers"][driver] = {
                         "total_points": stats["total_points"],
                         "races": stats["races"],
-                        "points_per_race": round(stats["points_per_race"], 2) if stats["points_per_race"] else None,
+                        "points_per_race": round(stats["points_per_race"], 2)
+                        if stats["points_per_race"]
+                        else None,
                         "wins": stats["wins"],
                         "gap_to_field": round(ppr_gap, 2) if ppr_gap else None,
-                        "dominance": "ABOVE AVERAGE" if ppr_gap and ppr_gap > 0 else "BELOW AVERAGE",
+                        "dominance": "ABOVE AVERAGE"
+                        if ppr_gap and ppr_gap > 0
+                        else "BELOW AVERAGE",
                     }
 
             return result
@@ -1908,18 +2017,20 @@ async def get_season_pace_ranking(
             results = []
             for row in rows:
                 gap_to_avg = row["avg_pace"] - field_avg if row["avg_pace"] else None
-                results.append({
-                    "rank": row["pace_rank"],
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "total_laps": row["total_laps"],
-                    "avg_pace_seconds": round(row["avg_pace"], 3) if row["avg_pace"] else None,
-                    "best_lap_seconds": round(row["best_lap"], 3) if row["best_lap"] else None,
-                    "consistency": round(row["consistency"], 3) if row["consistency"] else None,
-                    "median_pace": round(row["median_pace"], 3) if row["median_pace"] else None,
-                    "gap_to_field_avg": round(gap_to_avg, 3) if gap_to_avg else None,
-                })
+                results.append(
+                    {
+                        "rank": row["pace_rank"],
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "total_laps": row["total_laps"],
+                        "avg_pace_seconds": round(row["avg_pace"], 3) if row["avg_pace"] else None,
+                        "best_lap_seconds": round(row["best_lap"], 3) if row["best_lap"] else None,
+                        "consistency": round(row["consistency"], 3) if row["consistency"] else None,
+                        "median_pace": round(row["median_pace"], 3) if row["median_pace"] else None,
+                        "gap_to_field_avg": round(gap_to_avg, 3) if gap_to_avg else None,
+                    }
+                )
 
             return results
 
@@ -2000,7 +2111,7 @@ async def get_performance_trend(
 
                     # Trend based on comparing first half vs second half of window
                     if len(positions) >= window_size * 2:
-                        early = sum(positions[-window_size*2:-window_size]) / window_size
+                        early = sum(positions[-window_size * 2 : -window_size]) / window_size
                         late = sum(positions[-window_size:]) / window_size
                         if late < early - 0.5:
                             trend = "IMPROVING"
@@ -2011,19 +2122,23 @@ async def get_performance_trend(
                     recent_paces = paces[-window_size:]
                     rolling_pace = sum(recent_paces) / len(recent_paces)
 
-                results.append({
-                    "round": row["round_number"],
-                    "race": row["event_name"],
-                    "grid": row["grid_position"],
-                    "position": row["position"],
-                    "points": row["points"],
-                    "avg_pace": round(row["avg_pace"], 3) if row["avg_pace"] else None,
-                    "best_lap": round(row["best_lap"], 3) if row["best_lap"] else None,
-                    "consistency": round(row["consistency"], 3) if row["consistency"] else None,
-                    "rolling_avg_position": round(rolling_position, 2) if rolling_position else None,
-                    "rolling_avg_pace": round(rolling_pace, 3) if rolling_pace else None,
-                    "trend": trend,
-                })
+                results.append(
+                    {
+                        "round": row["round_number"],
+                        "race": row["event_name"],
+                        "grid": row["grid_position"],
+                        "position": row["position"],
+                        "points": row["points"],
+                        "avg_pace": round(row["avg_pace"], 3) if row["avg_pace"] else None,
+                        "best_lap": round(row["best_lap"], 3) if row["best_lap"] else None,
+                        "consistency": round(row["consistency"], 3) if row["consistency"] else None,
+                        "rolling_avg_position": round(rolling_position, 2)
+                        if rolling_position
+                        else None,
+                        "rolling_avg_pace": round(rolling_pace, 3) if rolling_pace else None,
+                        "trend": trend,
+                    }
+                )
 
             return results
 
@@ -2131,11 +2246,19 @@ async def compare_teams(
                 "year": year,
                 "teams": teams,
                 "comparison": {
-                    "points_leader": team_names[0] if (t1["total_points"] or 0) > (t2["total_points"] or 0) else team_names[1],
+                    "points_leader": team_names[0]
+                    if (t1["total_points"] or 0) > (t2["total_points"] or 0)
+                    else team_names[1],
                     "points_gap": abs((t1["total_points"] or 0) - (t2["total_points"] or 0)),
-                    "pace_leader": team_names[0] if (t1["avg_pace"] or 999) < (t2["avg_pace"] or 999) else team_names[1],
-                    "pace_gap_seconds": round(abs((t1["avg_pace"] or 0) - (t2["avg_pace"] or 0)), 3) if t1["avg_pace"] and t2["avg_pace"] else None,
-                    "more_wins": team_names[0] if (t1["wins"] or 0) > (t2["wins"] or 0) else team_names[1],
+                    "pace_leader": team_names[0]
+                    if (t1["avg_pace"] or 999) < (t2["avg_pace"] or 999)
+                    else team_names[1],
+                    "pace_gap_seconds": round(abs((t1["avg_pace"] or 0) - (t2["avg_pace"] or 0)), 3)
+                    if t1["avg_pace"] and t2["avg_pace"]
+                    else None,
+                    "more_wins": team_names[0]
+                    if (t1["wins"] or 0) > (t2["wins"] or 0)
+                    else team_names[1],
                 },
             }
 
@@ -2199,20 +2322,26 @@ async def get_qualifying_race_delta(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "avg_grid_position": round(row["avg_grid"], 1),
-                    "avg_finish_position": round(row["avg_finish"], 1),
-                    "avg_positions_gained": round(row["avg_positions_gained"], 2),
-                    "races_where_gained": row["races_gained"],
-                    "races_where_lost": row["races_lost"],
-                    "best_single_race_gain": row["best_gain"],
-                    "worst_single_race_loss": row["worst_loss"],
-                    "race_craft_rating": "EXCELLENT" if row["avg_positions_gained"] > 2 else "GOOD" if row["avg_positions_gained"] > 0 else "POOR",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "avg_grid_position": round(row["avg_grid"], 1),
+                        "avg_finish_position": round(row["avg_finish"], 1),
+                        "avg_positions_gained": round(row["avg_positions_gained"], 2),
+                        "races_where_gained": row["races_gained"],
+                        "races_where_lost": row["races_lost"],
+                        "best_single_race_gain": row["best_gain"],
+                        "worst_single_race_loss": row["worst_loss"],
+                        "race_craft_rating": "EXCELLENT"
+                        if row["avg_positions_gained"] > 2
+                        else "GOOD"
+                        if row["avg_positions_gained"] > 0
+                        else "POOR",
+                    }
+                )
 
             return results
 
@@ -2224,6 +2353,7 @@ async def get_qualifying_race_delta(
 # ============================================================
 # MORE ANALYTICAL TOOLS (Specialized Analysis)
 # ============================================================
+
 
 @tool
 async def get_overtaking_analysis(
@@ -2311,17 +2441,25 @@ async def get_overtaking_analysis(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "total_overtakes": row["total_overtakes"],
-                    "times_overtaken": row["total_times_overtaken"],
-                    "net_positions_gained": row["net_positions"],
-                    "overtakes_per_race": float(row["overtakes_per_race"]) if row["overtakes_per_race"] else 0,
-                    "aggression_rating": "AGGRESSIVE" if row["total_overtakes"] > row["total_times_overtaken"] * 1.5 else "BALANCED" if row["total_overtakes"] > row["total_times_overtaken"] else "DEFENSIVE",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "total_overtakes": row["total_overtakes"],
+                        "times_overtaken": row["total_times_overtaken"],
+                        "net_positions_gained": row["net_positions"],
+                        "overtakes_per_race": float(row["overtakes_per_race"])
+                        if row["overtakes_per_race"]
+                        else 0,
+                        "aggression_rating": "AGGRESSIVE"
+                        if row["total_overtakes"] > row["total_times_overtaken"] * 1.5
+                        else "BALANCED"
+                        if row["total_overtakes"] > row["total_times_overtaken"]
+                        else "DEFENSIVE",
+                    }
+                )
 
             return results
 
@@ -2482,17 +2620,27 @@ async def get_consistency_ranking(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "total_laps": row["total_laps"],
-                    "avg_pace": round(row["avg_pace"], 3) if row["avg_pace"] else None,
-                    "lap_time_stddev": round(row["lap_time_stddev"], 3) if row["lap_time_stddev"] else None,
-                    "coefficient_of_variation": round(row["cv_percent"], 2) if row["cv_percent"] else None,
-                    "consistency_rating": "EXCELLENT" if row["lap_time_stddev"] and row["lap_time_stddev"] < 2 else "GOOD" if row["lap_time_stddev"] and row["lap_time_stddev"] < 3 else "AVERAGE",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "total_laps": row["total_laps"],
+                        "avg_pace": round(row["avg_pace"], 3) if row["avg_pace"] else None,
+                        "lap_time_stddev": round(row["lap_time_stddev"], 3)
+                        if row["lap_time_stddev"]
+                        else None,
+                        "coefficient_of_variation": round(row["cv_percent"], 2)
+                        if row["cv_percent"]
+                        else None,
+                        "consistency_rating": "EXCELLENT"
+                        if row["lap_time_stddev"] and row["lap_time_stddev"] < 2
+                        else "GOOD"
+                        if row["lap_time_stddev"] and row["lap_time_stddev"] < 3
+                        else "AVERAGE",
+                    }
+                )
 
             return results
 
@@ -2566,13 +2714,19 @@ async def get_reliability_stats(
             for i, row in enumerate(rows):
                 result = {
                     "rank": i + 1,
-                    "races" if not by_team else "race_entries": row["races"] if "races" in row.keys() else row["race_entries"],
+                    "races" if not by_team else "race_entries": row["races"]
+                    if "races" in row
+                    else row["race_entries"],
                     "finishes": row["finishes"],
                     "dnfs": row["dnfs"],
                     "mechanical_dnfs": row["mechanical_dnfs"],
                     "crash_dnfs": row["crash_dnfs"],
                     "finish_rate_percent": float(row["finish_rate"]) if row["finish_rate"] else 0,
-                    "reliability_rating": "EXCELLENT" if row["finish_rate"] and row["finish_rate"] >= 95 else "GOOD" if row["finish_rate"] and row["finish_rate"] >= 85 else "POOR",
+                    "reliability_rating": "EXCELLENT"
+                    if row["finish_rate"] and row["finish_rate"] >= 95
+                    else "GOOD"
+                    if row["finish_rate"] and row["finish_rate"] >= 85
+                    else "POOR",
                 }
 
                 if by_team:
@@ -2670,23 +2824,42 @@ async def get_wet_weather_performance(
             rows = await conn.fetch(query, year, driver)
 
             if not rows:
-                return [{"error": "No wet weather race data found", "note": "This requires races with rainfall=true in weather data"}]
+                return [
+                    {
+                        "error": "No wet weather race data found",
+                        "note": "This requires races with rainfall=true in weather data",
+                    }
+                ]
 
             results = []
             for i, row in enumerate(rows):
                 wet_advantage = row["wet_advantage"] if row["wet_advantage"] else 0
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "wet_races": row["wet_races"],
-                    "avg_positions_gained_wet": round(row["avg_wet_gain"], 2) if row["avg_wet_gain"] else 0,
-                    "best_wet_race_gain": row["best_wet_gain"],
-                    "avg_positions_gained_dry": round(row["avg_dry_gain"], 2) if row["avg_dry_gain"] else 0,
-                    "wet_vs_dry_advantage": round(wet_advantage, 2),
-                    "avg_wet_finish_position": round(row["avg_wet_finish"], 1) if row["avg_wet_finish"] else None,
-                    "rain_master_rating": "RAIN MASTER" if wet_advantage > 2 else "WET SPECIALIST" if wet_advantage > 0.5 else "NEUTRAL" if wet_advantage > -0.5 else "STRUGGLES IN WET",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "wet_races": row["wet_races"],
+                        "avg_positions_gained_wet": round(row["avg_wet_gain"], 2)
+                        if row["avg_wet_gain"]
+                        else 0,
+                        "best_wet_race_gain": row["best_wet_gain"],
+                        "avg_positions_gained_dry": round(row["avg_dry_gain"], 2)
+                        if row["avg_dry_gain"]
+                        else 0,
+                        "wet_vs_dry_advantage": round(wet_advantage, 2),
+                        "avg_wet_finish_position": round(row["avg_wet_finish"], 1)
+                        if row["avg_wet_finish"]
+                        else None,
+                        "rain_master_rating": "RAIN MASTER"
+                        if wet_advantage > 2
+                        else "WET SPECIALIST"
+                        if wet_advantage > 0.5
+                        else "NEUTRAL"
+                        if wet_advantage > -0.5
+                        else "STRUGGLES IN WET",
+                    }
+                )
 
             return results
 
@@ -2762,20 +2935,28 @@ async def get_lap1_performance(
             results = []
             for i, row in enumerate(rows):
                 avg_gain = row["avg_lap1_gain"] if row["avg_lap1_gain"] else 0
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "avg_lap1_positions_gained": round(avg_gain, 2),
-                    "total_positions_gained_lap1": row["total_positions_lap1"],
-                    "races_where_gained": row["races_gained"],
-                    "races_where_lost": row["races_lost"],
-                    "races_held_position": row["races_held"],
-                    "best_lap1_gain": row["best_lap1_gain"],
-                    "worst_lap1_loss": row["worst_lap1_loss"],
-                    "start_rating": "ROCKET START" if avg_gain > 1 else "GOOD STARTER" if avg_gain > 0.3 else "AVERAGE" if avg_gain > -0.3 else "SLOW STARTER",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "avg_lap1_positions_gained": round(avg_gain, 2),
+                        "total_positions_gained_lap1": row["total_positions_lap1"],
+                        "races_where_gained": row["races_gained"],
+                        "races_where_lost": row["races_lost"],
+                        "races_held_position": row["races_held"],
+                        "best_lap1_gain": row["best_lap1_gain"],
+                        "worst_lap1_loss": row["worst_lap1_loss"],
+                        "start_rating": "ROCKET START"
+                        if avg_gain > 1
+                        else "GOOD STARTER"
+                        if avg_gain > 0.3
+                        else "AVERAGE"
+                        if avg_gain > -0.3
+                        else "SLOW STARTER",
+                    }
+                )
 
             return results
 
@@ -2854,17 +3035,31 @@ async def get_fastest_lap_stats(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "fastest_laps_achieved": row["fastest_laps_count"],
-                    "fastest_lap_rate_percent": float(row["fastest_lap_rate"]) if row["fastest_lap_rate"] else 0,
-                    "absolute_best_lap_seconds": round(row["absolute_best_lap"], 3) if row["absolute_best_lap"] else None,
-                    "avg_personal_best_seconds": round(row["avg_best_lap"], 3) if row["avg_best_lap"] else None,
-                    "pace_rating": "PACE KING" if row["fastest_laps_count"] >= 5 else "FAST" if row["fastest_laps_count"] >= 2 else "OCCASIONAL" if row["fastest_laps_count"] >= 1 else "NONE",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "fastest_laps_achieved": row["fastest_laps_count"],
+                        "fastest_lap_rate_percent": float(row["fastest_lap_rate"])
+                        if row["fastest_lap_rate"]
+                        else 0,
+                        "absolute_best_lap_seconds": round(row["absolute_best_lap"], 3)
+                        if row["absolute_best_lap"]
+                        else None,
+                        "avg_personal_best_seconds": round(row["avg_best_lap"], 3)
+                        if row["avg_best_lap"]
+                        else None,
+                        "pace_rating": "PACE KING"
+                        if row["fastest_laps_count"] >= 5
+                        else "FAST"
+                        if row["fastest_laps_count"] >= 2
+                        else "OCCASIONAL"
+                        if row["fastest_laps_count"] >= 1
+                        else "NONE",
+                    }
+                )
 
             return results
 
@@ -2957,38 +3152,62 @@ async def get_teammate_battle(
                 d1_quali = row["d1_quali_wins"] or 0
                 d2_quali = row["d2_quali_wins"] or 0
 
-                race_winner = row["driver_1"] if d1_wins > d2_wins else row["driver_2"] if d2_wins > d1_wins else "TIE"
-                quali_winner = row["driver_1"] if d1_quali > d2_quali else row["driver_2"] if d2_quali > d1_quali else "TIE"
-                points_winner = row["driver_1"] if (row["d1_points"] or 0) > (row["d2_points"] or 0) else row["driver_2"]
+                race_winner = (
+                    row["driver_1"]
+                    if d1_wins > d2_wins
+                    else row["driver_2"]
+                    if d2_wins > d1_wins
+                    else "TIE"
+                )
+                quali_winner = (
+                    row["driver_1"]
+                    if d1_quali > d2_quali
+                    else row["driver_2"]
+                    if d2_quali > d1_quali
+                    else "TIE"
+                )
+                points_winner = (
+                    row["driver_1"]
+                    if (row["d1_points"] or 0) > (row["d2_points"] or 0)
+                    else row["driver_2"]
+                )
 
-                results.append({
-                    "team": row["team"],
-                    "driver_1": row["driver_1"],
-                    "driver_2": row["driver_2"],
-                    "races_together": row["races_together"],
-                    "qualifying_battle": {
-                        row["driver_1"]: d1_quali,
-                        row["driver_2"]: d2_quali,
-                        "winner": quali_winner,
-                    },
-                    "race_battle": {
-                        row["driver_1"]: d1_wins,
-                        row["driver_2"]: d2_wins,
-                        "winner": race_winner,
-                    },
-                    "points": {
-                        row["driver_1"]: row["d1_points"] or 0,
-                        row["driver_2"]: row["d2_points"] or 0,
-                        "winner": points_winner,
-                        "gap": abs((row["d1_points"] or 0) - (row["d2_points"] or 0)),
-                    },
-                    "avg_finish": {
-                        row["driver_1"]: round(row["d1_avg_pos"], 1) if row["d1_avg_pos"] else None,
-                        row["driver_2"]: round(row["d2_avg_pos"], 1) if row["d2_avg_pos"] else None,
-                    },
-                    "overall_winner": race_winner if race_winner != "TIE" else points_winner,
-                    "dominance": "DOMINANT" if abs(d1_wins - d2_wins) > row["races_together"] * 0.3 else "CLOSE",
-                })
+                results.append(
+                    {
+                        "team": row["team"],
+                        "driver_1": row["driver_1"],
+                        "driver_2": row["driver_2"],
+                        "races_together": row["races_together"],
+                        "qualifying_battle": {
+                            row["driver_1"]: d1_quali,
+                            row["driver_2"]: d2_quali,
+                            "winner": quali_winner,
+                        },
+                        "race_battle": {
+                            row["driver_1"]: d1_wins,
+                            row["driver_2"]: d2_wins,
+                            "winner": race_winner,
+                        },
+                        "points": {
+                            row["driver_1"]: row["d1_points"] or 0,
+                            row["driver_2"]: row["d2_points"] or 0,
+                            "winner": points_winner,
+                            "gap": abs((row["d1_points"] or 0) - (row["d2_points"] or 0)),
+                        },
+                        "avg_finish": {
+                            row["driver_1"]: round(row["d1_avg_pos"], 1)
+                            if row["d1_avg_pos"]
+                            else None,
+                            row["driver_2"]: round(row["d2_avg_pos"], 1)
+                            if row["d2_avg_pos"]
+                            else None,
+                        },
+                        "overall_winner": race_winner if race_winner != "TIE" else points_winner,
+                        "dominance": "DOMINANT"
+                        if abs(d1_wins - d2_wins) > row["races_together"] * 0.3
+                        else "CLOSE",
+                    }
+                )
 
             return results
 
@@ -3045,21 +3264,35 @@ async def get_points_finish_rate(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "points_finishes": row["points_finishes"],
-                    "points_rate_percent": float(row["points_rate"]) if row["points_rate"] else 0,
-                    "podiums": row["podiums"],
-                    "podium_rate_percent": float(row["podium_rate"]) if row["podium_rate"] else 0,
-                    "wins": row["wins"],
-                    "win_rate_percent": float(row["win_rate"]) if row["win_rate"] else 0,
-                    "total_points": row["total_points"],
-                    "avg_points_per_race": round(row["avg_points_per_race"], 1) if row["avg_points_per_race"] else 0,
-                    "scoring_tier": "ELITE" if row["points_rate"] and row["points_rate"] >= 80 else "CONSISTENT" if row["points_rate"] and row["points_rate"] >= 50 else "OCCASIONAL" if row["points_rate"] and row["points_rate"] >= 25 else "RARE",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "points_finishes": row["points_finishes"],
+                        "points_rate_percent": float(row["points_rate"])
+                        if row["points_rate"]
+                        else 0,
+                        "podiums": row["podiums"],
+                        "podium_rate_percent": float(row["podium_rate"])
+                        if row["podium_rate"]
+                        else 0,
+                        "wins": row["wins"],
+                        "win_rate_percent": float(row["win_rate"]) if row["win_rate"] else 0,
+                        "total_points": row["total_points"],
+                        "avg_points_per_race": round(row["avg_points_per_race"], 1)
+                        if row["avg_points_per_race"]
+                        else 0,
+                        "scoring_tier": "ELITE"
+                        if row["points_rate"] and row["points_rate"] >= 80
+                        else "CONSISTENT"
+                        if row["points_rate"] and row["points_rate"] >= 50
+                        else "OCCASIONAL"
+                        if row["points_rate"] and row["points_rate"] >= 25
+                        else "RARE",
+                    }
+                )
 
             return results
 
@@ -3071,6 +3304,7 @@ async def get_points_finish_rate(
 # ============================================================
 # CIRCUIT & HISTORICAL TOOLS
 # ============================================================
+
 
 @tool
 async def get_track_specialist(
@@ -3148,22 +3382,32 @@ async def get_track_specialist(
                 win_pct = (row["wins"] / row["races"] * 100) if row["races"] > 0 else 0
                 podium_pct = (row["podiums"] / row["races"] * 100) if row["races"] > 0 else 0
 
-                results.append({
-                    "rank": row["performance_rank"],
-                    "driver": row["driver_id"],
-                    "teams": row["teams"],
-                    "races_at_circuit": row["races"],
-                    "wins": row["wins"],
-                    "podiums": row["podiums"],
-                    "best_finish": f"P{row['best_finish']}",
-                    "avg_finish": round(row["avg_finish"], 2),
-                    "avg_grid": round(row["avg_grid"], 2) if row["avg_grid"] else None,
-                    "avg_positions_gained": round(row["avg_gained"], 2) if row["avg_gained"] else 0,
-                    "total_points": row["total_points"] or 0,
-                    "win_rate_percent": round(win_pct, 1),
-                    "podium_rate_percent": round(podium_pct, 1),
-                    "specialist_rating": "KING" if win_pct >= 40 else "SPECIALIST" if podium_pct >= 50 else "STRONG" if row["avg_finish"] <= 5 else "AVERAGE",
-                })
+                results.append(
+                    {
+                        "rank": row["performance_rank"],
+                        "driver": row["driver_id"],
+                        "teams": row["teams"],
+                        "races_at_circuit": row["races"],
+                        "wins": row["wins"],
+                        "podiums": row["podiums"],
+                        "best_finish": f"P{row['best_finish']}",
+                        "avg_finish": round(row["avg_finish"], 2),
+                        "avg_grid": round(row["avg_grid"], 2) if row["avg_grid"] else None,
+                        "avg_positions_gained": round(row["avg_gained"], 2)
+                        if row["avg_gained"]
+                        else 0,
+                        "total_points": row["total_points"] or 0,
+                        "win_rate_percent": round(win_pct, 1),
+                        "podium_rate_percent": round(podium_pct, 1),
+                        "specialist_rating": "KING"
+                        if win_pct >= 40
+                        else "SPECIALIST"
+                        if podium_pct >= 50
+                        else "STRONG"
+                        if row["avg_finish"] <= 5
+                        else "AVERAGE",
+                    }
+                )
 
             return results
 
@@ -3280,21 +3524,19 @@ async def get_championship_evolution(
             title_clinched = None
             if final_round:
                 final_standings = sorted(
-                    final_round["drivers"].items(),
-                    key=lambda x: -x[1]["cumulative_points"]
+                    final_round["drivers"].items(), key=lambda x: -x[1]["cumulative_points"]
                 )
                 if len(final_standings) >= 2:
                     champion = final_standings[0][0]
-                    runner_up_points = final_standings[1][1]["cumulative_points"]
-                    remaining_races = 24 - final_round["round"]
-                    max_remaining = remaining_races * 26  # Max points per race
 
                     # Find when title was mathematically secured
                     for entry in evolution:
                         champ_data = entry["drivers"].get(champion)
                         if champ_data:
                             gap = champ_data["cumulative_points"] - max(
-                                d["cumulative_points"] for drv, d in entry["drivers"].items() if drv != champion
+                                d["cumulative_points"]
+                                for drv, d in entry["drivers"].items()
+                                if drv != champion
                             )
                             remaining = (24 - entry["round"]) * 26
                             if gap > remaining:
@@ -3448,24 +3690,39 @@ async def get_career_stats(
                     "fastest_laps": row["fastest_laps"],
                     "avg_finish": round(row["avg_finish"], 2) if row["avg_finish"] else None,
                     "best_finish": f"P{row['best_finish']}" if row["best_finish"] else None,
-                    "win_rate_percent": round(row["wins"] / row["races"] * 100, 1) if row["races"] > 0 else 0,
-                    "podium_rate_percent": round(row["podiums"] / row["races"] * 100, 1) if row["races"] > 0 else 0,
+                    "win_rate_percent": round(row["wins"] / row["races"] * 100, 1)
+                    if row["races"] > 0
+                    else 0,
+                    "podium_rate_percent": round(row["podiums"] / row["races"] * 100, 1)
+                    if row["races"] > 0
+                    else 0,
                 },
                 "qualifying_stats": {
                     "poles": row["poles"] or 0,
                     "front_row_starts": row["front_row_starts"] or 0,
                     "avg_grid": round(row["avg_grid"], 2) if row["avg_grid"] else None,
-                    "pole_rate_percent": round((row["poles"] or 0) / row["races"] * 100, 1) if row["races"] > 0 else 0,
+                    "pole_rate_percent": round((row["poles"] or 0) / row["races"] * 100, 1)
+                    if row["races"] > 0
+                    else 0,
                 },
-                "seasons": [{
-                    "year": s["year"],
-                    "team": s["team"],
-                    "races": s["races"],
-                    "wins": s["wins"],
-                    "podiums": s["podiums"],
-                    "points": s["points"] or 0,
-                } for s in seasons],
-                "legacy_tier": "LEGEND" if row["wins"] >= 50 else "ELITE" if row["wins"] >= 20 else "RACE_WINNER" if row["wins"] >= 1 else "COMPETITOR",
+                "seasons": [
+                    {
+                        "year": s["year"],
+                        "team": s["team"],
+                        "races": s["races"],
+                        "wins": s["wins"],
+                        "podiums": s["podiums"],
+                        "points": s["points"] or 0,
+                    }
+                    for s in seasons
+                ],
+                "legacy_tier": "LEGEND"
+                if row["wins"] >= 50
+                else "ELITE"
+                if row["wins"] >= 20
+                else "RACE_WINNER"
+                if row["wins"] >= 1
+                else "COMPETITOR",
             }
 
     except Exception as e:
@@ -3528,24 +3785,36 @@ async def get_qualifying_stats(
             results = []
             for i, row in enumerate(rows):
                 pole_pct = (row["poles"] / row["sessions"] * 100) if row["sessions"] > 0 else 0
-                front_row_pct = (row["front_row"] / row["sessions"] * 100) if row["sessions"] > 0 else 0
+                front_row_pct = (
+                    (row["front_row"] / row["sessions"] * 100) if row["sessions"] > 0 else 0
+                )
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "sessions": row["sessions"],
-                    "poles": row["poles"],
-                    "front_row_starts": row["front_row"],
-                    "top_10_starts": row["top_10"],
-                    "avg_grid": round(row["avg_grid"], 2),
-                    "best_grid": f"P{row['best_grid']}",
-                    "worst_grid": f"P{row['worst_grid']}",
-                    "consistency": round(row["grid_consistency"], 2) if row["grid_consistency"] else 0,
-                    "pole_rate_percent": round(pole_pct, 1),
-                    "front_row_rate_percent": round(front_row_pct, 1),
-                    "quali_tier": "ELITE" if row["avg_grid"] <= 3 else "STRONG" if row["avg_grid"] <= 6 else "MIDFIELD" if row["avg_grid"] <= 12 else "BACKMARKER",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "sessions": row["sessions"],
+                        "poles": row["poles"],
+                        "front_row_starts": row["front_row"],
+                        "top_10_starts": row["top_10"],
+                        "avg_grid": round(row["avg_grid"], 2),
+                        "best_grid": f"P{row['best_grid']}",
+                        "worst_grid": f"P{row['worst_grid']}",
+                        "consistency": round(row["grid_consistency"], 2)
+                        if row["grid_consistency"]
+                        else 0,
+                        "pole_rate_percent": round(pole_pct, 1),
+                        "front_row_rate_percent": round(front_row_pct, 1),
+                        "quali_tier": "ELITE"
+                        if row["avg_grid"] <= 3
+                        else "STRONG"
+                        if row["avg_grid"] <= 6
+                        else "MIDFIELD"
+                        if row["avg_grid"] <= 12
+                        else "BACKMARKER",
+                    }
+                )
 
             return results
 
@@ -3625,21 +3894,35 @@ async def get_podium_stats(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "teams": row["teams"],
-                    "period": f"{row['first_year']}-{row['last_year']}" if row["first_year"] != row["last_year"] else str(row["first_year"]),
-                    "races": row["races"],
-                    "podiums": row["podiums"],
-                    "wins": row["wins"],
-                    "p2_finishes": row["p2s"],
-                    "p3_finishes": row["p3s"],
-                    "podium_rate_percent": float(row["podium_rate"]) if row["podium_rate"] else 0,
-                    "win_rate_percent": float(row["win_rate"]) if row["win_rate"] else 0,
-                    "win_to_podium_ratio": round(row["wins"] / row["podiums"], 2) if row["podiums"] > 0 else 0,
-                    "podium_tier": "DOMINANT" if row["podium_rate"] and row["podium_rate"] >= 50 else "ELITE" if row["podium_rate"] and row["podium_rate"] >= 25 else "REGULAR" if row["podiums"] >= 10 else "OCCASIONAL",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "teams": row["teams"],
+                        "period": f"{row['first_year']}-{row['last_year']}"
+                        if row["first_year"] != row["last_year"]
+                        else str(row["first_year"]),
+                        "races": row["races"],
+                        "podiums": row["podiums"],
+                        "wins": row["wins"],
+                        "p2_finishes": row["p2s"],
+                        "p3_finishes": row["p3s"],
+                        "podium_rate_percent": float(row["podium_rate"])
+                        if row["podium_rate"]
+                        else 0,
+                        "win_rate_percent": float(row["win_rate"]) if row["win_rate"] else 0,
+                        "win_to_podium_ratio": round(row["wins"] / row["podiums"], 2)
+                        if row["podiums"] > 0
+                        else 0,
+                        "podium_tier": "DOMINANT"
+                        if row["podium_rate"] and row["podium_rate"] >= 50
+                        else "ELITE"
+                        if row["podium_rate"] and row["podium_rate"] >= 25
+                        else "REGULAR"
+                        if row["podiums"] >= 10
+                        else "OCCASIONAL",
+                    }
+                )
 
             return results
 
@@ -3734,10 +4017,8 @@ async def get_race_dominance(
                 gap_str = row["gap_to_winner"] or "Unknown"
                 gap_seconds = None
                 if gap_str and "+" in str(gap_str):
-                    try:
+                    with contextlib.suppress(ValueError):
                         gap_seconds = float(str(gap_str).replace("+", "").replace("s", ""))
-                    except ValueError:
-                        pass
 
                 dominance_rating = "UNKNOWN"
                 if gap_seconds:
@@ -3750,18 +4031,22 @@ async def get_race_dominance(
                     else:
                         dominance_rating = "CLOSE"
 
-                results.append({
-                    "round": row["round_number"],
-                    "race": row["event_name"],
-                    "winner": row["winner"],
-                    "team": row["team"],
-                    "started": f"P{row['start_position']}" if row["start_position"] else "?",
-                    "laps": row["laps_completed"],
-                    "winning_margin": gap_str,
-                    "margin_seconds": gap_seconds,
-                    "dominance_rating": dominance_rating,
-                    "led_from_start": row["start_position"] == 1 if row["start_position"] else False,
-                })
+                results.append(
+                    {
+                        "round": row["round_number"],
+                        "race": row["event_name"],
+                        "winner": row["winner"],
+                        "team": row["team"],
+                        "started": f"P{row['start_position']}" if row["start_position"] else "?",
+                        "laps": row["laps_completed"],
+                        "winning_margin": gap_str,
+                        "margin_seconds": gap_seconds,
+                        "dominance_rating": dominance_rating,
+                        "led_from_start": row["start_position"] == 1
+                        if row["start_position"]
+                        else False,
+                    }
+                )
 
             # Summary stats
             total_races = len(results)
@@ -3777,7 +4062,11 @@ async def get_race_dominance(
                     "crushing_victories": crushing_wins,
                     "dominant_victories": dominant_wins,
                     "led_from_start": led_from_start,
-                    "avg_margin_seconds": round(sum(r["margin_seconds"] for r in results if r["margin_seconds"]) / max(1, sum(1 for r in results if r["margin_seconds"])), 2),
+                    "avg_margin_seconds": round(
+                        sum(r["margin_seconds"] for r in results if r["margin_seconds"])
+                        / max(1, sum(1 for r in results if r["margin_seconds"])),
+                        2,
+                    ),
                 },
             }
 
@@ -3868,7 +4157,7 @@ async def get_compound_performance(
             rows = await conn.fetch(query, year, event, driver)
 
             if not rows:
-                return [{"error": f"No compound data found"}]
+                return [{"error": "No compound data found"}]
 
             # Group by driver
             driver_compounds = {}
@@ -3883,26 +4172,43 @@ async def get_compound_performance(
                     "avg_pace": round(row["avg_pace"], 3),
                     "best_lap": round(row["best_lap"], 3),
                     "consistency": round(row["consistency"], 3) if row["consistency"] else None,
-                    "fresh_tire_pace": round(row["fresh_tire_pace"], 3) if row["fresh_tire_pace"] else None,
-                    "worn_tire_pace": round(row["worn_tire_pace"], 3) if row["worn_tire_pace"] else None,
-                    "degradation_per_stint": round(row["degradation"], 3) if row["degradation"] else None,
+                    "fresh_tire_pace": round(row["fresh_tire_pace"], 3)
+                    if row["fresh_tire_pace"]
+                    else None,
+                    "worn_tire_pace": round(row["worn_tire_pace"], 3)
+                    if row["worn_tire_pace"]
+                    else None,
+                    "degradation_per_stint": round(row["degradation"], 3)
+                    if row["degradation"]
+                    else None,
                 }
 
             # Calculate relative performance
             results = []
-            for drv, data in driver_compounds.items():
+            for data in driver_compounds.values():
                 compounds = data["compounds"]
 
                 # Find fastest compound
                 if compounds:
                     fastest_compound = min(compounds.items(), key=lambda x: x[1]["avg_pace"])
-                    fastest_name, fastest_pace = fastest_compound[0], fastest_compound[1]["avg_pace"]
+                    fastest_name, fastest_pace = (
+                        fastest_compound[0],
+                        fastest_compound[1]["avg_pace"],
+                    )
 
-                    for compound, stats in compounds.items():
+                    for stats in compounds.values():
                         stats["delta_to_fastest"] = round(stats["avg_pace"] - fastest_pace, 3)
 
                     data["fastest_on"] = fastest_name
-                    data["compound_preference"] = "SOFT" if fastest_name == "SOFT" else "MEDIUM" if fastest_name == "MEDIUM" else "HARD" if fastest_name == "HARD" else "MIXED"
+                    data["compound_preference"] = (
+                        "SOFT"
+                        if fastest_name == "SOFT"
+                        else "MEDIUM"
+                        if fastest_name == "MEDIUM"
+                        else "HARD"
+                        if fastest_name == "HARD"
+                        else "MIXED"
+                    )
 
                 results.append(data)
 
@@ -3916,6 +4222,7 @@ async def get_compound_performance(
 # ============================================================
 # STREAKS, SPRINTS & SPECIAL ANALYSIS TOOLS
 # ============================================================
+
 
 @tool
 async def get_sprint_performance(
@@ -4012,20 +4319,28 @@ async def get_sprint_performance(
                 race_avg = row["avg_race_finish"] or 0
                 sprint_vs_race = round(race_avg - sprint_avg, 2) if race_avg and sprint_avg else 0
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "sprints": row["sprints"],
-                    "sprint_wins": row["sprint_wins"],
-                    "sprint_podiums": row["sprint_podiums"],
-                    "avg_sprint_finish": round(sprint_avg, 2) if sprint_avg else None,
-                    "avg_race_finish": round(race_avg, 2) if race_avg else None,
-                    "sprint_vs_race_delta": sprint_vs_race,
-                    "total_sprint_points": row["total_sprint_points"] or 0,
-                    "avg_positions_gained": round(row["avg_sprint_positions_gained"], 2) if row["avg_sprint_positions_gained"] else 0,
-                    "sprint_specialist": "YES" if sprint_vs_race > 2 else "SIMILAR" if abs(sprint_vs_race) <= 2 else "RACE_STRONGER",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "sprints": row["sprints"],
+                        "sprint_wins": row["sprint_wins"],
+                        "sprint_podiums": row["sprint_podiums"],
+                        "avg_sprint_finish": round(sprint_avg, 2) if sprint_avg else None,
+                        "avg_race_finish": round(race_avg, 2) if race_avg else None,
+                        "sprint_vs_race_delta": sprint_vs_race,
+                        "total_sprint_points": row["total_sprint_points"] or 0,
+                        "avg_positions_gained": round(row["avg_sprint_positions_gained"], 2)
+                        if row["avg_sprint_positions_gained"]
+                        else 0,
+                        "sprint_specialist": "YES"
+                        if sprint_vs_race > 2
+                        else "SIMILAR"
+                        if abs(sprint_vs_race) <= 2
+                        else "RACE_STRONGER",
+                    }
+                )
 
             return results
 
@@ -4128,15 +4443,23 @@ async def get_winning_streaks(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "streak_type": streak_name,
-                    "longest_streak": row["longest_streak"],
-                    "total_streaks": row["total_streaks"],
-                    "total_streak_races": row["total_streak_races"],
-                    "dominance_rating": "LEGENDARY" if row["longest_streak"] >= 10 else "DOMINANT" if row["longest_streak"] >= 5 else "STRONG" if row["longest_streak"] >= 3 else "NORMAL",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "streak_type": streak_name,
+                        "longest_streak": row["longest_streak"],
+                        "total_streaks": row["total_streaks"],
+                        "total_streak_races": row["total_streak_races"],
+                        "dominance_rating": "LEGENDARY"
+                        if row["longest_streak"] >= 10
+                        else "DOMINANT"
+                        if row["longest_streak"] >= 5
+                        else "STRONG"
+                        if row["longest_streak"] >= 3
+                        else "NORMAL",
+                    }
+                )
 
             return results
 
@@ -4265,23 +4588,31 @@ async def get_constructor_evolution(
 # Map of driver nationalities to their home races
 DRIVER_HOME_RACES = {
     # British drivers
-    "HAM": ["Britain"], "NOR": ["Britain"], "RUS": ["Britain"],
+    "HAM": ["Britain"],
+    "NOR": ["Britain"],
+    "RUS": ["Britain"],
     # Dutch
     "VER": ["Netherlands"],
     # Spanish
-    "ALO": ["Spain"], "SAI": ["Spain"],
+    "ALO": ["Spain"],
+    "SAI": ["Spain"],
     # Monegasque
     "LEC": ["Monaco"],
     # Australian
-    "RIC": ["Australia"], "PIA": ["Australia"],
+    "RIC": ["Australia"],
+    "PIA": ["Australia"],
     # Mexican
     "PER": ["Mexico"],
     # Canadian
-    "STR": ["Canada"], "LAT": ["Canada"],
+    "STR": ["Canada"],
+    "LAT": ["Canada"],
     # French
-    "GAS": ["France"], "OCO": ["France"],
+    "GAS": ["France"],
+    "OCO": ["France"],
     # German
-    "HUL": ["Germany"], "VET": ["Germany"], "MSC": ["Germany"],
+    "HUL": ["Germany"],
+    "VET": ["Germany"],
+    "MSC": ["Germany"],
     # Finnish
     "BOT": ["Finland"],
     # Japanese
@@ -4397,19 +4728,27 @@ async def get_home_race_performance(
 
                 home_races = DRIVER_HOME_RACES.get(row["driver_id"], ["Unknown"])
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "home_gp": home_races[0] if home_races else "Unknown",
-                    "home_races": row["home_races"],
-                    "home_wins": row["home_wins"],
-                    "home_podiums": row["home_podiums"],
-                    "home_avg_finish": round(home_avg, 2) if home_avg else None,
-                    "away_avg_finish": round(away_avg, 2) if away_avg else None,
-                    "home_advantage_positions": home_advantage,
-                    "home_points": row["home_points"] or 0,
-                    "home_performance": "DOMINANT" if home_advantage >= 3 else "STRONG" if home_advantage >= 1 else "SIMILAR" if abs(home_advantage) < 1 else "STRUGGLES",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "home_gp": home_races[0] if home_races else "Unknown",
+                        "home_races": row["home_races"],
+                        "home_wins": row["home_wins"],
+                        "home_podiums": row["home_podiums"],
+                        "home_avg_finish": round(home_avg, 2) if home_avg else None,
+                        "away_avg_finish": round(away_avg, 2) if away_avg else None,
+                        "home_advantage_positions": home_advantage,
+                        "home_points": row["home_points"] or 0,
+                        "home_performance": "DOMINANT"
+                        if home_advantage >= 3
+                        else "STRONG"
+                        if home_advantage >= 1
+                        else "SIMILAR"
+                        if abs(home_advantage) < 1
+                        else "STRUGGLES",
+                    }
+                )
 
             return results
 
@@ -4466,21 +4805,33 @@ async def get_comeback_drives(
             rows = await conn.fetch(query, min_positions_gained, year, top_n)
 
             if not rows:
-                return [{"error": f"No comeback drives found with {min_positions_gained}+ positions gained"}]
+                return [
+                    {
+                        "error": f"No comeback drives found with {min_positions_gained}+ positions gained"
+                    }
+                ]
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "race": f"{row['year']} {row['event_name']}",
-                    "started": f"P{row['grid_position']}",
-                    "finished": f"P{row['finish_position']}",
-                    "positions_gained": row["positions_gained"],
-                    "points": row["points"] or 0,
-                    "comeback_rating": "LEGENDARY" if row["positions_gained"] >= 15 else "INCREDIBLE" if row["positions_gained"] >= 10 else "GREAT" if row["positions_gained"] >= 7 else "SOLID",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "race": f"{row['year']} {row['event_name']}",
+                        "started": f"P{row['grid_position']}",
+                        "finished": f"P{row['finish_position']}",
+                        "positions_gained": row["positions_gained"],
+                        "points": row["points"] or 0,
+                        "comeback_rating": "LEGENDARY"
+                        if row["positions_gained"] >= 15
+                        else "INCREDIBLE"
+                        if row["positions_gained"] >= 10
+                        else "GREAT"
+                        if row["positions_gained"] >= 7
+                        else "SOLID",
+                    }
+                )
 
             return results
 
@@ -4559,19 +4910,27 @@ async def get_grid_penalty_impact(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "race": row["event_name"],
-                    "typical_grid": round(row["typical_grid"], 1),
-                    "actual_grid": row["grid_position"],
-                    "estimated_penalty": round(row["grid_drop"]),
-                    "finish_position": row["finish_position"],
-                    "positions_recovered": row["positions_gained"],
-                    "points_scored": row["points"] or 0,
-                    "damage_limitation": "EXCELLENT" if row["positions_gained"] >= row["grid_drop"] * 0.7 else "GOOD" if row["positions_gained"] >= row["grid_drop"] * 0.5 else "MODERATE" if row["positions_gained"] > 0 else "POOR",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "race": row["event_name"],
+                        "typical_grid": round(row["typical_grid"], 1),
+                        "actual_grid": row["grid_position"],
+                        "estimated_penalty": round(row["grid_drop"]),
+                        "finish_position": row["finish_position"],
+                        "positions_recovered": row["positions_gained"],
+                        "points_scored": row["points"] or 0,
+                        "damage_limitation": "EXCELLENT"
+                        if row["positions_gained"] >= row["grid_drop"] * 0.7
+                        else "GOOD"
+                        if row["positions_gained"] >= row["grid_drop"] * 0.5
+                        else "MODERATE"
+                        if row["positions_gained"] > 0
+                        else "POOR",
+                    }
+                )
 
             return results
 
@@ -4675,16 +5034,26 @@ async def get_finishing_streaks(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "longest_finish_streak": row["longest_finish_streak"],
-                    "total_finishes": row["total_finishes"],
-                    "races_entered": row["races_entered"],
-                    "finish_rate_percent": float(row["finish_rate"]) if row["finish_rate"] else 0,
-                    "dnfs": row["races_entered"] - row["total_finishes"],
-                    "reliability_rating": "BULLETPROOF" if row["finish_rate"] and row["finish_rate"] >= 95 else "RELIABLE" if row["finish_rate"] and row["finish_rate"] >= 85 else "AVERAGE" if row["finish_rate"] and row["finish_rate"] >= 70 else "FRAGILE",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "longest_finish_streak": row["longest_finish_streak"],
+                        "total_finishes": row["total_finishes"],
+                        "races_entered": row["races_entered"],
+                        "finish_rate_percent": float(row["finish_rate"])
+                        if row["finish_rate"]
+                        else 0,
+                        "dnfs": row["races_entered"] - row["total_finishes"],
+                        "reliability_rating": "BULLETPROOF"
+                        if row["finish_rate"] and row["finish_rate"] >= 95
+                        else "RELIABLE"
+                        if row["finish_rate"] and row["finish_rate"] >= 85
+                        else "AVERAGE"
+                        if row["finish_rate"] and row["finish_rate"] >= 70
+                        else "FRAGILE",
+                    }
+                )
 
             return results
 
@@ -4696,6 +5065,7 @@ async def get_finishing_streaks(
 # ============================================================
 # ADVANCED RACE ANALYSIS TOOLS
 # ============================================================
+
 
 @tool
 async def get_gap_to_leader(
@@ -4783,19 +5153,21 @@ async def get_gap_to_leader(
 
                     # Parse gap string
                     if gap_str and "+" in str(gap_str):
-                        try:
-                            gap_seconds = float(str(gap_str).replace("+", "").replace("s", "").split()[0])
-                        except (ValueError, IndexError):
-                            pass
+                        with contextlib.suppress(ValueError, IndexError):
+                            gap_seconds = float(
+                                str(gap_str).replace("+", "").replace("s", "").split()[0]
+                            )
 
-                    race_data["gaps"].append({
-                        "position": row["position"],
-                        "driver": row["driver_id"],
-                        "team": row["team"],
-                        "gap_to_leader": gap_str,
-                        "gap_seconds": gap_seconds,
-                        "points": row["points"] or 0,
-                    })
+                    race_data["gaps"].append(
+                        {
+                            "position": row["position"],
+                            "driver": row["driver_id"],
+                            "team": row["team"],
+                            "gap_to_leader": gap_str,
+                            "gap_seconds": gap_seconds,
+                            "points": row["points"] or 0,
+                        }
+                    )
 
                 results.append(race_data)
 
@@ -4885,21 +5257,31 @@ async def get_strategy_effectiveness(
                     races[race] = {"race": race, "strategies": []}
 
                 strategy_name = f"{row['pit_stops']}-stop"
-                races[race]["strategies"].append({
-                    "strategy": strategy_name,
-                    "pit_stops": row["pit_stops"],
-                    "drivers_used": row["drivers"],
-                    "avg_finish": round(row["avg_finish"], 2),
-                    "avg_positions_gained": round(row["avg_positions_gained"], 2) if row["avg_positions_gained"] else 0,
-                    "total_points": row["total_points"] or 0,
-                    "best_finish": f"P{row['best_finish']}",
-                    "drivers": row["drivers_list"][:5],  # Top 5 finishers
-                    "effectiveness": "OPTIMAL" if row["avg_finish"] <= 5 else "GOOD" if row["avg_finish"] <= 10 else "AVERAGE" if row["avg_finish"] <= 15 else "POOR",
-                })
+                races[race]["strategies"].append(
+                    {
+                        "strategy": strategy_name,
+                        "pit_stops": row["pit_stops"],
+                        "drivers_used": row["drivers"],
+                        "avg_finish": round(row["avg_finish"], 2),
+                        "avg_positions_gained": round(row["avg_positions_gained"], 2)
+                        if row["avg_positions_gained"]
+                        else 0,
+                        "total_points": row["total_points"] or 0,
+                        "best_finish": f"P{row['best_finish']}",
+                        "drivers": row["drivers_list"][:5],  # Top 5 finishers
+                        "effectiveness": "OPTIMAL"
+                        if row["avg_finish"] <= 5
+                        else "GOOD"
+                        if row["avg_finish"] <= 10
+                        else "AVERAGE"
+                        if row["avg_finish"] <= 15
+                        else "POOR",
+                    }
+                )
 
             # Determine winning strategy for each race
             results = []
-            for race_name, race_data in races.items():
+            for _race_name, race_data in races.items():
                 if race_data["strategies"]:
                     best = min(race_data["strategies"], key=lambda x: x["avg_finish"])
                     race_data["optimal_strategy"] = best["strategy"]
@@ -4996,19 +5378,37 @@ async def get_safety_car_impact(
             for i, row in enumerate(rows):
                 sc_benefit = (row["avg_gain_sc"] or 0) - (row["avg_gain_no_sc"] or 0)
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "sc_races": row["sc_races"],
-                    "non_sc_races": row["non_sc_races"],
-                    "avg_positions_gained_sc": round(row["avg_gain_sc"], 2) if row["avg_gain_sc"] else 0,
-                    "avg_positions_gained_no_sc": round(row["avg_gain_no_sc"], 2) if row["avg_gain_no_sc"] else 0,
-                    "sc_benefit": round(sc_benefit, 2),
-                    "avg_finish_sc": round(row["avg_finish_sc"], 2) if row["avg_finish_sc"] else None,
-                    "avg_finish_no_sc": round(row["avg_finish_no_sc"], 2) if row["avg_finish_no_sc"] else None,
-                    "sc_luck_rating": "VERY_LUCKY" if sc_benefit >= 3 else "LUCKY" if sc_benefit >= 1 else "NEUTRAL" if abs(sc_benefit) < 1 else "UNLUCKY" if sc_benefit <= -1 else "VERY_UNLUCKY",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "sc_races": row["sc_races"],
+                        "non_sc_races": row["non_sc_races"],
+                        "avg_positions_gained_sc": round(row["avg_gain_sc"], 2)
+                        if row["avg_gain_sc"]
+                        else 0,
+                        "avg_positions_gained_no_sc": round(row["avg_gain_no_sc"], 2)
+                        if row["avg_gain_no_sc"]
+                        else 0,
+                        "sc_benefit": round(sc_benefit, 2),
+                        "avg_finish_sc": round(row["avg_finish_sc"], 2)
+                        if row["avg_finish_sc"]
+                        else None,
+                        "avg_finish_no_sc": round(row["avg_finish_no_sc"], 2)
+                        if row["avg_finish_no_sc"]
+                        else None,
+                        "sc_luck_rating": "VERY_LUCKY"
+                        if sc_benefit >= 3
+                        else "LUCKY"
+                        if sc_benefit >= 1
+                        else "NEUTRAL"
+                        if abs(sc_benefit) < 1
+                        else "UNLUCKY"
+                        if sc_benefit <= -1
+                        else "VERY_UNLUCKY",
+                    }
+                )
 
             return results
 
@@ -5083,15 +5483,25 @@ async def get_tire_life_masters(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "total_stints": row["total_stints"],
-                    "avg_stint_length": round(row["avg_stint_length"], 1),
-                    "longest_stint": row["longest_stint"],
-                    "avg_pace_degradation": round(row["avg_pace_drop"], 3) if row["avg_pace_drop"] else 0,
-                    "tire_management": "EXCEPTIONAL" if row["avg_stint_length"] >= 25 else "EXCELLENT" if row["avg_stint_length"] >= 20 else "GOOD" if row["avg_stint_length"] >= 15 else "AVERAGE",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "total_stints": row["total_stints"],
+                        "avg_stint_length": round(row["avg_stint_length"], 1),
+                        "longest_stint": row["longest_stint"],
+                        "avg_pace_degradation": round(row["avg_pace_drop"], 3)
+                        if row["avg_pace_drop"]
+                        else 0,
+                        "tire_management": "EXCEPTIONAL"
+                        if row["avg_stint_length"] >= 25
+                        else "EXCELLENT"
+                        if row["avg_stint_length"] >= 20
+                        else "GOOD"
+                        if row["avg_stint_length"] >= 15
+                        else "AVERAGE",
+                    }
+                )
 
             return results
 
@@ -5190,21 +5600,33 @@ async def get_championship_momentum(
                 season_ppg = row["season_ppg"] or 0
                 momentum = recent_ppg - season_ppg
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "last_n_races": row["recent_races"],
-                    "recent_points": row["recent_points"] or 0,
-                    "recent_wins": row["recent_wins"],
-                    "recent_podiums": row["recent_podiums"],
-                    "recent_avg_finish": round(row["recent_avg_finish"], 2) if row["recent_avg_finish"] else None,
-                    "recent_points_per_race": round(recent_ppg, 2),
-                    "season_points_per_race": round(season_ppg, 2),
-                    "momentum_delta": round(momentum, 2),
-                    "total_points": row["total_points"] or 0,
-                    "form": "ON_FIRE" if momentum >= 5 else "HOT" if momentum >= 2 else "CONSISTENT" if abs(momentum) < 2 else "COOLING" if momentum <= -2 else "COLD",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "last_n_races": row["recent_races"],
+                        "recent_points": row["recent_points"] or 0,
+                        "recent_wins": row["recent_wins"],
+                        "recent_podiums": row["recent_podiums"],
+                        "recent_avg_finish": round(row["recent_avg_finish"], 2)
+                        if row["recent_avg_finish"]
+                        else None,
+                        "recent_points_per_race": round(recent_ppg, 2),
+                        "season_points_per_race": round(season_ppg, 2),
+                        "momentum_delta": round(momentum, 2),
+                        "total_points": row["total_points"] or 0,
+                        "form": "ON_FIRE"
+                        if momentum >= 5
+                        else "HOT"
+                        if momentum >= 2
+                        else "CONSISTENT"
+                        if abs(momentum) < 2
+                        else "COOLING"
+                        if momentum <= -2
+                        else "COLD",
+                    }
+                )
 
             return results
 
@@ -5293,11 +5715,19 @@ async def get_head_to_head_career(
 
             d1_race_wins = row["d1_race_wins"] or 0
             d2_race_wins = row["d2_race_wins"] or 0
-            race_winner = d1 if d1_race_wins > d2_race_wins else d2 if d2_race_wins > d1_race_wins else "TIE"
+            race_winner = (
+                d1 if d1_race_wins > d2_race_wins else d2 if d2_race_wins > d1_race_wins else "TIE"
+            )
 
             d1_quali_wins = row["d1_quali_wins"] or 0
             d2_quali_wins = row["d2_quali_wins"] or 0
-            quali_winner = d1 if d1_quali_wins > d2_quali_wins else d2 if d2_quali_wins > d1_quali_wins else "TIE"
+            quali_winner = (
+                d1
+                if d1_quali_wins > d2_quali_wins
+                else d2
+                if d2_quali_wins > d1_quali_wins
+                else "TIE"
+            )
 
             return {
                 "driver_1": d1,
@@ -5331,7 +5761,9 @@ async def get_head_to_head_career(
                     d2: round(row["d2_avg_finish"], 2) if row["d2_avg_finish"] else None,
                 },
                 "overall_winner": race_winner,
-                "dominance": "DOMINANT" if abs(d1_race_wins - d2_race_wins) > row["races_together"] * 0.2 else "CLOSE",
+                "dominance": "DOMINANT"
+                if abs(d1_race_wins - d2_race_wins) > row["races_together"] * 0.2
+                else "CLOSE",
             }
 
     except Exception as e:
@@ -5341,10 +5773,24 @@ async def get_head_to_head_career(
 
 # Known rookie seasons (driver_id: rookie_year)
 ROOKIE_SEASONS = {
-    "VER": 2015, "LEC": 2018, "NOR": 2019, "RUS": 2019, "ALB": 2019,
-    "GAS": 2017, "OCO": 2016, "STR": 2019, "TSU": 2021, "MSC": 2021,
-    "MAZ": 2021, "ZHO": 2022, "DEV": 2022, "SAR": 2023, "PIA": 2023,
-    "LAW": 2023, "BEA": 2024, "COL": 2024,
+    "VER": 2015,
+    "LEC": 2018,
+    "NOR": 2019,
+    "RUS": 2019,
+    "ALB": 2019,
+    "GAS": 2017,
+    "OCO": 2016,
+    "STR": 2019,
+    "TSU": 2021,
+    "MSC": 2021,
+    "MAZ": 2021,
+    "ZHO": 2022,
+    "DEV": 2022,
+    "SAR": 2023,
+    "PIA": 2023,
+    "LAW": 2023,
+    "BEA": 2024,
+    "COL": 2024,
 }
 
 
@@ -5422,14 +5868,26 @@ async def get_rookie_comparison(
             # Rank rookies
             for i, rookie in enumerate(sorted(rookies, key=lambda x: -x["total_points"])):
                 rookie["rookie_rank"] = i + 1
-                rookie["rating"] = "EXCEPTIONAL" if rookie["total_points"] >= 50 else "IMPRESSIVE" if rookie["total_points"] >= 20 else "SOLID" if rookie["total_points"] >= 5 else "LEARNING"
+                rookie["rating"] = (
+                    "EXCEPTIONAL"
+                    if rookie["total_points"] >= 50
+                    else "IMPRESSIVE"
+                    if rookie["total_points"] >= 20
+                    else "SOLID"
+                    if rookie["total_points"] >= 5
+                    else "LEARNING"
+                )
 
             return {
                 "year": year,
                 "rookies": rookies,
                 "rookie_of_year": rookies[0]["driver"] if rookies else None,
                 "rookie_count": len(rookies),
-                "veteran_avg_points": round(sum(v["total_points"] for v in veterans) / len(veterans), 1) if veterans else 0,
+                "veteran_avg_points": round(
+                    sum(v["total_points"] for v in veterans) / len(veterans), 1
+                )
+                if veterans
+                else 0,
                 "best_rookie_points": rookies[0]["total_points"] if rookies else 0,
             }
 
@@ -5508,15 +5966,25 @@ async def get_team_lockouts(
 
             results = []
             for i, row in enumerate(rows):
-                results.append({
-                    "rank": i + 1,
-                    "team": row["team"],
-                    "one_two_finishes": row["one_two_finishes"],
-                    "front_row_lockouts": row["front_row_lockouts"],
-                    "years_active": sorted(set(row["years"])) if row["years"] else [],
-                    "one_two_races": row["one_two_races"][:10] if row["one_two_races"] else [],  # Limit to 10
-                    "dominance_rating": "ULTRA_DOMINANT" if row["one_two_finishes"] >= 10 else "DOMINANT" if row["one_two_finishes"] >= 5 else "STRONG" if row["one_two_finishes"] >= 2 else "OCCASIONAL",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "team": row["team"],
+                        "one_two_finishes": row["one_two_finishes"],
+                        "front_row_lockouts": row["front_row_lockouts"],
+                        "years_active": sorted(set(row["years"])) if row["years"] else [],
+                        "one_two_races": row["one_two_races"][:10]
+                        if row["one_two_races"]
+                        else [],  # Limit to 10
+                        "dominance_rating": "ULTRA_DOMINANT"
+                        if row["one_two_finishes"] >= 10
+                        else "DOMINANT"
+                        if row["one_two_finishes"] >= 5
+                        else "STRONG"
+                        if row["one_two_finishes"] >= 2
+                        else "OCCASIONAL",
+                    }
+                )
 
             return results
 
@@ -5596,18 +6064,30 @@ async def get_undercut_success(
                 gained = row["positions_gained_stops"] or 0
                 lost = row["positions_lost_stops"] or 0
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "pit_stops": total_stops,
-                    "stops_gained_position": gained,
-                    "stops_lost_position": lost,
-                    "stops_neutral": row["neutral_stops"] or 0,
-                    "success_rate_percent": round(gained / total_stops * 100, 1) if total_stops > 0 else 0,
-                    "avg_position_change": round(row["avg_position_change"], 2) if row["avg_position_change"] else 0,
-                    "total_positions_gained": row["total_positions_gained"] or 0,
-                    "pit_strategy_rating": "EXCELLENT" if row["avg_position_change"] and row["avg_position_change"] >= 1 else "GOOD" if row["avg_position_change"] and row["avg_position_change"] > 0 else "NEUTRAL" if row["avg_position_change"] and abs(row["avg_position_change"]) < 0.5 else "POOR",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "pit_stops": total_stops,
+                        "stops_gained_position": gained,
+                        "stops_lost_position": lost,
+                        "stops_neutral": row["neutral_stops"] or 0,
+                        "success_rate_percent": round(gained / total_stops * 100, 1)
+                        if total_stops > 0
+                        else 0,
+                        "avg_position_change": round(row["avg_position_change"], 2)
+                        if row["avg_position_change"]
+                        else 0,
+                        "total_positions_gained": row["total_positions_gained"] or 0,
+                        "pit_strategy_rating": "EXCELLENT"
+                        if row["avg_position_change"] and row["avg_position_change"] >= 1
+                        else "GOOD"
+                        if row["avg_position_change"] and row["avg_position_change"] > 0
+                        else "NEUTRAL"
+                        if row["avg_position_change"] and abs(row["avg_position_change"]) < 0.5
+                        else "POOR",
+                    }
+                )
 
             return results
 
@@ -5667,18 +6147,28 @@ async def get_points_per_start(
             for i, row in enumerate(rows):
                 ppg = row["points_per_race"] or 0
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "teams": row["teams"],
-                    "races": row["races"],
-                    "total_points": row["total_points"] or 0,
-                    "points_per_race": round(ppg, 2),
-                    "wins": row["wins"],
-                    "podiums": row["podiums"],
-                    "best_race_points": row["best_race_points"] or 0,
-                    "efficiency_tier": "ELITE" if ppg >= 15 else "EXCELLENT" if ppg >= 10 else "GOOD" if ppg >= 5 else "AVERAGE" if ppg >= 2 else "LOW",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "teams": row["teams"],
+                        "races": row["races"],
+                        "total_points": row["total_points"] or 0,
+                        "points_per_race": round(ppg, 2),
+                        "wins": row["wins"],
+                        "podiums": row["podiums"],
+                        "best_race_points": row["best_race_points"] or 0,
+                        "efficiency_tier": "ELITE"
+                        if ppg >= 15
+                        else "EXCELLENT"
+                        if ppg >= 10
+                        else "GOOD"
+                        if ppg >= 5
+                        else "AVERAGE"
+                        if ppg >= 2
+                        else "LOW",
+                    }
+                )
 
             return results
 
@@ -5769,18 +6259,24 @@ async def get_final_lap_heroics(
             for i, row in enumerate(rows):
                 gained = row["positions_gained"]
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "race": f"{row['year']} {row['event_name']}",
-                    "penultimate_lap_position": f"P{row['penultimate_pos']}",
-                    "final_position": f"P{row['final_lap_pos']}",
-                    "positions_changed": gained,
-                    "direction": "GAINED" if gained > 0 else "LOST",
-                    "points_impact": row["points"] or 0,
-                    "drama_rating": "LEGENDARY" if abs(gained) >= 3 else "DRAMATIC" if abs(gained) >= 2 else "EXCITING",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "race": f"{row['year']} {row['event_name']}",
+                        "penultimate_lap_position": f"P{row['penultimate_pos']}",
+                        "final_position": f"P{row['final_lap_pos']}",
+                        "positions_changed": gained,
+                        "direction": "GAINED" if gained > 0 else "LOST",
+                        "points_impact": row["points"] or 0,
+                        "drama_rating": "LEGENDARY"
+                        if abs(gained) >= 3
+                        else "DRAMATIC"
+                        if abs(gained) >= 2
+                        else "EXCITING",
+                    }
+                )
 
             return results
 
@@ -5850,20 +6346,30 @@ async def get_clean_weekend_rate(
                 finish_rate = (finished / races * 100) if races > 0 else 0
                 clean_rate = (maintained / races * 100) if races > 0 else 0
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": races,
-                    "finished": finished,
-                    "dnfs": row["dnfs"],
-                    "finish_rate_percent": round(finish_rate, 1),
-                    "maintained_or_gained_position": maintained,
-                    "clean_weekend_rate_percent": round(clean_rate, 1),
-                    "races_with_position_gain": row["gained_positions"] or 0,
-                    "avg_position_change": round(row["avg_position_change"], 2) if row["avg_position_change"] else 0,
-                    "execution_rating": "FLAWLESS" if clean_rate >= 80 else "EXCELLENT" if clean_rate >= 60 else "GOOD" if clean_rate >= 40 else "INCONSISTENT",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": races,
+                        "finished": finished,
+                        "dnfs": row["dnfs"],
+                        "finish_rate_percent": round(finish_rate, 1),
+                        "maintained_or_gained_position": maintained,
+                        "clean_weekend_rate_percent": round(clean_rate, 1),
+                        "races_with_position_gain": row["gained_positions"] or 0,
+                        "avg_position_change": round(row["avg_position_change"], 2)
+                        if row["avg_position_change"]
+                        else 0,
+                        "execution_rating": "FLAWLESS"
+                        if clean_rate >= 80
+                        else "EXCELLENT"
+                        if clean_rate >= 60
+                        else "GOOD"
+                        if clean_rate >= 40
+                        else "INCONSISTENT",
+                    }
+                )
 
             return results
 
@@ -5875,6 +6381,7 @@ async def get_clean_weekend_rate(
 # ============================================================
 # GRID POSITION & CONVERSION ANALYSIS TOOLS
 # ============================================================
+
 
 @tool
 async def get_pole_to_win_conversion(
@@ -5931,19 +6438,27 @@ async def get_pole_to_win_conversion(
                 conversion_rate = (pole_wins / poles * 100) if poles > 0 else 0
                 podium_rate = (row["pole_podiums"] / poles * 100) if poles > 0 else 0
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "teams": row["teams"],
-                    "poles": poles,
-                    "wins_from_pole": pole_wins,
-                    "podiums_from_pole": row["pole_podiums"],
-                    "pole_to_win_percent": round(conversion_rate, 1),
-                    "pole_to_podium_percent": round(podium_rate, 1),
-                    "total_wins": row["total_wins"],
-                    "wins_not_from_pole": row["total_wins"] - pole_wins,
-                    "conversion_rating": "EXCEPTIONAL" if conversion_rate >= 70 else "STRONG" if conversion_rate >= 50 else "AVERAGE" if conversion_rate >= 30 else "WEAK",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "teams": row["teams"],
+                        "poles": poles,
+                        "wins_from_pole": pole_wins,
+                        "podiums_from_pole": row["pole_podiums"],
+                        "pole_to_win_percent": round(conversion_rate, 1),
+                        "pole_to_podium_percent": round(podium_rate, 1),
+                        "total_wins": row["total_wins"],
+                        "wins_not_from_pole": row["total_wins"] - pole_wins,
+                        "conversion_rating": "EXCEPTIONAL"
+                        if conversion_rate >= 70
+                        else "STRONG"
+                        if conversion_rate >= 50
+                        else "AVERAGE"
+                        if conversion_rate >= 30
+                        else "WEAK",
+                    }
+                )
 
             return results
 
@@ -6004,19 +6519,29 @@ async def get_grid_position_advantage(
                 win_rate = (row["wins"] / races * 100) if races > 0 else 0
                 podium_rate = (row["podiums"] / races * 100) if races > 0 else 0
 
-                results.append({
-                    "grid_position": f"P{row['grid_position']}",
-                    "sample_size": races,
-                    "wins": row["wins"],
-                    "podiums": row["podiums"],
-                    "points_finishes": row["points_finishes"],
-                    "win_rate_percent": round(win_rate, 1),
-                    "podium_rate_percent": round(podium_rate, 1),
-                    "avg_finish_position": round(row["avg_finish"], 2),
-                    "avg_points": round(row["avg_points"], 2) if row["avg_points"] else 0,
-                    "avg_positions_change": round(row["avg_positions_gained"], 2) if row["avg_positions_gained"] else 0,
-                    "value_tier": "PREMIUM" if row["grid_position"] <= 3 else "HIGH" if row["grid_position"] <= 6 else "MEDIUM" if row["grid_position"] <= 10 else "LOW",
-                })
+                results.append(
+                    {
+                        "grid_position": f"P{row['grid_position']}",
+                        "sample_size": races,
+                        "wins": row["wins"],
+                        "podiums": row["podiums"],
+                        "points_finishes": row["points_finishes"],
+                        "win_rate_percent": round(win_rate, 1),
+                        "podium_rate_percent": round(podium_rate, 1),
+                        "avg_finish_position": round(row["avg_finish"], 2),
+                        "avg_points": round(row["avg_points"], 2) if row["avg_points"] else 0,
+                        "avg_positions_change": round(row["avg_positions_gained"], 2)
+                        if row["avg_positions_gained"]
+                        else 0,
+                        "value_tier": "PREMIUM"
+                        if row["grid_position"] <= 3
+                        else "HIGH"
+                        if row["grid_position"] <= 6
+                        else "MEDIUM"
+                        if row["grid_position"] <= 10
+                        else "LOW",
+                    }
+                )
 
             return results
 
@@ -6070,7 +6595,9 @@ async def get_circuit_type_performance(
 
     try:
         # Build circuit condition
-        circuit_conditions = " OR ".join([f"LOWER(s.event_name) LIKE LOWER('%{c}%')" for c in circuits])
+        circuit_conditions = " OR ".join(
+            [f"LOWER(s.event_name) LIKE LOWER('%{c}%')" for c in circuits]
+        )
 
         query = f"""
             WITH circuit_results AS (
@@ -6116,21 +6643,29 @@ async def get_circuit_type_performance(
                 races = row["races"]
                 win_rate = (row["wins"] / races * 100) if races > 0 else 0
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "teams": row["teams"],
-                    "circuit_type": circuit_type.upper(),
-                    "races": races,
-                    "wins": row["wins"],
-                    "podiums": row["podiums"],
-                    "total_points": row["total_points"] or 0,
-                    "avg_finish": round(row["avg_finish"], 2),
-                    "avg_grid": round(row["avg_grid"], 2) if row["avg_grid"] else None,
-                    "win_rate_percent": round(win_rate, 1),
-                    "circuits": row["circuits_raced"],
-                    "specialist_rating": "MASTER" if row["avg_finish"] <= 3 else "SPECIALIST" if row["avg_finish"] <= 5 else "STRONG" if row["avg_finish"] <= 8 else "AVERAGE",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "teams": row["teams"],
+                        "circuit_type": circuit_type.upper(),
+                        "races": races,
+                        "wins": row["wins"],
+                        "podiums": row["podiums"],
+                        "total_points": row["total_points"] or 0,
+                        "avg_finish": round(row["avg_finish"], 2),
+                        "avg_grid": round(row["avg_grid"], 2) if row["avg_grid"] else None,
+                        "win_rate_percent": round(win_rate, 1),
+                        "circuits": row["circuits_raced"],
+                        "specialist_rating": "MASTER"
+                        if row["avg_finish"] <= 3
+                        else "SPECIALIST"
+                        if row["avg_finish"] <= 5
+                        else "STRONG"
+                        if row["avg_finish"] <= 8
+                        else "AVERAGE",
+                    }
+                )
 
             return results
 
@@ -6206,21 +6741,31 @@ async def get_q3_shootout_performance(
                 q3_rate = (row["q3_appearances"] / sessions * 100) if sessions > 0 else 0
                 pole_rate = (row["poles"] / sessions * 100) if sessions > 0 else 0
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "sessions": sessions,
-                    "poles": row["poles"],
-                    "front_row_starts": row["front_row"],
-                    "q3_appearances": row["q3_appearances"],
-                    "q3_rate_percent": round(q3_rate, 1),
-                    "pole_rate_percent": round(pole_rate, 1),
-                    "avg_grid": round(row["avg_grid"], 2),
-                    "best_grid": f"P{row['best_grid']}",
-                    "consistency": round(row["grid_variance"], 2) if row["grid_variance"] else 0,
-                    "shootout_rating": "ELITE" if row["avg_grid"] <= 3 else "STRONG" if row["avg_grid"] <= 6 else "SOLID" if row["avg_grid"] <= 10 else "STRUGGLING",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "sessions": sessions,
+                        "poles": row["poles"],
+                        "front_row_starts": row["front_row"],
+                        "q3_appearances": row["q3_appearances"],
+                        "q3_rate_percent": round(q3_rate, 1),
+                        "pole_rate_percent": round(pole_rate, 1),
+                        "avg_grid": round(row["avg_grid"], 2),
+                        "best_grid": f"P{row['best_grid']}",
+                        "consistency": round(row["grid_variance"], 2)
+                        if row["grid_variance"]
+                        else 0,
+                        "shootout_rating": "ELITE"
+                        if row["avg_grid"] <= 3
+                        else "STRONG"
+                        if row["avg_grid"] <= 6
+                        else "SOLID"
+                        if row["avg_grid"] <= 10
+                        else "STRUGGLING",
+                    }
+                )
 
             return results
 
@@ -6300,21 +6845,29 @@ async def get_race_pace_vs_quali_pace(
                 else:
                     driver_type = "QUALI_SPECIALIST"
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "avg_qualifying": round(quali_rank, 2) if quali_rank else None,
-                    "avg_race_finish": round(race_rank, 2) if race_rank else None,
-                    "avg_positions_gained": round(avg_gain, 2),
-                    "races_gained_positions": row["races_gained"],
-                    "races_lost_positions": row["races_lost"],
-                    "races_held_position": row["races_held"],
-                    "total_points": row["total_points"] or 0,
-                    "driver_type": driver_type,
-                    "race_craft_rating": "EXCEPTIONAL" if avg_gain >= 3 else "STRONG" if avg_gain >= 1 else "AVERAGE" if avg_gain >= -1 else "WEAK",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "avg_qualifying": round(quali_rank, 2) if quali_rank else None,
+                        "avg_race_finish": round(race_rank, 2) if race_rank else None,
+                        "avg_positions_gained": round(avg_gain, 2),
+                        "races_gained_positions": row["races_gained"],
+                        "races_lost_positions": row["races_lost"],
+                        "races_held_position": row["races_held"],
+                        "total_points": row["total_points"] or 0,
+                        "driver_type": driver_type,
+                        "race_craft_rating": "EXCEPTIONAL"
+                        if avg_gain >= 3
+                        else "STRONG"
+                        if avg_gain >= 1
+                        else "AVERAGE"
+                        if avg_gain >= -1
+                        else "WEAK",
+                    }
+                )
 
             return results
 
@@ -6400,20 +6953,31 @@ async def get_position_battle_stats(
                 races = row["races"] or 1
                 changes_per_race = total_changes / races
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": races,
-                    "total_laps": row["total_laps"],
-                    "position_changes": total_changes,
-                    "positions_gained": row["positions_gained"] or 0,
-                    "positions_lost": row["positions_lost"] or 0,
-                    "net_positions": (row["positions_gained"] or 0) - (row["positions_lost"] or 0),
-                    "changes_per_race": round(changes_per_race, 1),
-                    "battle_intensity": "VERY_HIGH" if changes_per_race >= 15 else "HIGH" if changes_per_race >= 10 else "MEDIUM" if changes_per_race >= 5 else "LOW",
-                    "battle_success_rate": round((row["positions_gained"] or 0) / max(1, total_changes) * 100, 1),
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": races,
+                        "total_laps": row["total_laps"],
+                        "position_changes": total_changes,
+                        "positions_gained": row["positions_gained"] or 0,
+                        "positions_lost": row["positions_lost"] or 0,
+                        "net_positions": (row["positions_gained"] or 0)
+                        - (row["positions_lost"] or 0),
+                        "changes_per_race": round(changes_per_race, 1),
+                        "battle_intensity": "VERY_HIGH"
+                        if changes_per_race >= 15
+                        else "HIGH"
+                        if changes_per_race >= 10
+                        else "MEDIUM"
+                        if changes_per_race >= 5
+                        else "LOW",
+                        "battle_success_rate": round(
+                            (row["positions_gained"] or 0) / max(1, total_changes) * 100, 1
+                        ),
+                    }
+                )
 
             return results
 
@@ -6505,18 +7069,26 @@ async def get_average_race_position(
                 avg_finish = row["avg_finish"] or 0
                 delta = row["finish_vs_avg_delta"] or 0
 
-                results.append({
-                    "rank": i + 1,
-                    "driver": row["driver_id"],
-                    "team": row["team"],
-                    "races": row["races"],
-                    "avg_running_position": round(avg_run, 2),
-                    "avg_finish_position": round(avg_finish, 2),
-                    "avg_grid_position": round(row["avg_grid"], 2) if row["avg_grid"] else None,
-                    "finish_vs_running_delta": round(delta, 2),
-                    "total_points": row["total_points"] or 0,
-                    "race_execution": "STRONG_FINISHER" if delta < -1 else "CONSISTENT" if abs(delta) <= 1 else "FADES_LATE" if delta > 1 else "TYPICAL",
-                })
+                results.append(
+                    {
+                        "rank": i + 1,
+                        "driver": row["driver_id"],
+                        "team": row["team"],
+                        "races": row["races"],
+                        "avg_running_position": round(avg_run, 2),
+                        "avg_finish_position": round(avg_finish, 2),
+                        "avg_grid_position": round(row["avg_grid"], 2) if row["avg_grid"] else None,
+                        "finish_vs_running_delta": round(delta, 2),
+                        "total_points": row["total_points"] or 0,
+                        "race_execution": "STRONG_FINISHER"
+                        if delta < -1
+                        else "CONSISTENT"
+                        if abs(delta) <= 1
+                        else "FADES_LATE"
+                        if delta > 1
+                        else "TYPICAL",
+                    }
+                )
 
             return results
 
@@ -6597,23 +7169,27 @@ async def get_points_trajectory(
                 # Check for milestones
                 for threshold in milestone_thresholds:
                     if cum_points >= threshold and threshold not in passed_milestones:
-                        milestones.append({
-                            "milestone": f"{threshold} points",
-                            "race": f"{row['year']} {row['event_name']}",
-                            "race_number": row["race_number"],
-                            "actual_points": cum_points,
-                        })
+                        milestones.append(
+                            {
+                                "milestone": f"{threshold} points",
+                                "race": f"{row['year']} {row['event_name']}",
+                                "race_number": row["race_number"],
+                                "actual_points": cum_points,
+                            }
+                        )
                         passed_milestones.add(threshold)
 
-                trajectory.append({
-                    "race_number": row["race_number"],
-                    "year": row["year"],
-                    "race": row["event_name"],
-                    "team": row["team"],
-                    "race_points": row["points"] or 0,
-                    "position": row["position"],
-                    "cumulative_points": cum_points,
-                })
+                trajectory.append(
+                    {
+                        "race_number": row["race_number"],
+                        "year": row["year"],
+                        "race": row["event_name"],
+                        "team": row["team"],
+                        "race_points": row["points"] or 0,
+                        "position": row["position"],
+                        "cumulative_points": cum_points,
+                    }
+                )
 
             final_points = trajectory[-1]["cumulative_points"] if trajectory else 0
             total_races = len(trajectory)
@@ -6624,9 +7200,15 @@ async def get_points_trajectory(
                 "total_races": total_races,
                 "points_per_race": round(final_points / max(1, total_races), 2),
                 "milestones": milestones,
-                "trajectory": trajectory[-20:] if len(trajectory) > 20 else trajectory,  # Last 20 races
-                "first_race": f"{trajectory[0]['year']} {trajectory[0]['race']}" if trajectory else None,
-                "career_span": f"{trajectory[0]['year']}-{trajectory[-1]['year']}" if trajectory else None,
+                "trajectory": trajectory[-20:]
+                if len(trajectory) > 20
+                else trajectory,  # Last 20 races
+                "first_race": f"{trajectory[0]['year']} {trajectory[0]['race']}"
+                if trajectory
+                else None,
+                "career_span": f"{trajectory[0]['year']}-{trajectory[-1]['year']}"
+                if trajectory
+                else None,
             }
 
     except Exception as e:
@@ -6818,9 +7400,15 @@ async def get_tire_warmup_specialist(
                     "outlap_count": row["outlap_count"],
                     "avg_outlap_time": round(row["avg_outlap_time"], 3),
                     "best_outlap_time": round(row["best_outlap_time"], 3),
-                    "consistency": round(row["outlap_consistency"], 3) if row["outlap_consistency"] else None,
+                    "consistency": round(row["outlap_consistency"], 3)
+                    if row["outlap_consistency"]
+                    else None,
                     "vs_field_avg": f"{row['avg_outlap_time'] - field_avg:+.3f}s",
-                    "warmup_rating": "Excellent" if row["warmup_rank"] <= 3 else "Good" if row["warmup_rank"] <= 8 else "Average",
+                    "warmup_rating": "Excellent"
+                    if row["warmup_rank"] <= 3
+                    else "Good"
+                    if row["warmup_rank"] <= 8
+                    else "Average",
                 }
                 for row in rows
             ]
@@ -6913,11 +7501,21 @@ async def get_qualifying_improvement(
                 {
                     "driver": row["driver_id"],
                     "quali_sessions": row["sessions"],
-                    "avg_q1_to_q2_gain": f"{row['avg_q1_to_q2']:.3f}s" if row["avg_q1_to_q2"] else "N/A",
-                    "avg_q2_to_q3_gain": f"{row['avg_q2_to_q3']:.3f}s" if row["avg_q2_to_q3"] else "N/A",
-                    "avg_total_improvement": f"{row['avg_total_improvement']:.3f}s" if row["avg_total_improvement"] else "N/A",
-                    "best_improvement": f"{row['best_improvement']:.3f}s" if row["best_improvement"] else "N/A",
-                    "q3_specialist": "Yes" if row["avg_q2_to_q3"] and row["avg_q2_to_q3"] > 0.2 else "No",
+                    "avg_q1_to_q2_gain": f"{row['avg_q1_to_q2']:.3f}s"
+                    if row["avg_q1_to_q2"]
+                    else "N/A",
+                    "avg_q2_to_q3_gain": f"{row['avg_q2_to_q3']:.3f}s"
+                    if row["avg_q2_to_q3"]
+                    else "N/A",
+                    "avg_total_improvement": f"{row['avg_total_improvement']:.3f}s"
+                    if row["avg_total_improvement"]
+                    else "N/A",
+                    "best_improvement": f"{row['best_improvement']:.3f}s"
+                    if row["best_improvement"]
+                    else "N/A",
+                    "q3_specialist": "Yes"
+                    if row["avg_q2_to_q3"] and row["avg_q2_to_q3"] > 0.2
+                    else "No",
                 }
                 for row in rows
             ]
@@ -7015,13 +7613,16 @@ async def get_theoretical_best_lap(
             ]
 
             # Add ultimate theoretical lap info
-            results.insert(0, {
-                "note": "ULTIMATE THEORETICAL LAP",
-                "best_s1": round(overall_best_s1, 3),
-                "best_s2": round(overall_best_s2, 3),
-                "best_s3": round(overall_best_s3, 3),
-                "ultimate_time": round(ultimate_theoretical, 3),
-            })
+            results.insert(
+                0,
+                {
+                    "note": "ULTIMATE THEORETICAL LAP",
+                    "best_s1": round(overall_best_s1, 3),
+                    "best_s2": round(overall_best_s2, 3),
+                    "best_s3": round(overall_best_s3, 3),
+                    "ultimate_time": round(ultimate_theoretical, 3),
+                },
+            )
 
             return results
 
@@ -7117,11 +7718,17 @@ async def get_race_pace_degradation(
                 {
                     "driver": row["driver_id"],
                     "early_race_pace": round(row["q1_pace"], 3),
-                    "mid_race_pace": round((row["q2_pace"] + row["q3_pace"]) / 2, 3) if row["q2_pace"] and row["q3_pace"] else None,
+                    "mid_race_pace": round((row["q2_pace"] + row["q3_pace"]) / 2, 3)
+                    if row["q2_pace"] and row["q3_pace"]
+                    else None,
                     "late_race_pace": round(row["q4_pace"], 3),
                     "total_degradation": f"+{row['total_degradation']:.3f}s",
                     "degradation_pct": f"+{row['degradation_pct']:.1f}%",
-                    "tire_management": "Excellent" if row["total_degradation"] < 1.5 else "Good" if row["total_degradation"] < 2.5 else "Poor",
+                    "tire_management": "Excellent"
+                    if row["total_degradation"] < 1.5
+                    else "Good"
+                    if row["total_degradation"] < 2.5
+                    else "Poor",
                 }
                 for row in rows
             ]
@@ -7216,9 +7823,17 @@ async def get_red_flag_restart_performance(
                     "avg_positions_gained": round(row["avg_positions_gained"], 2),
                     "restarts_with_gains": row["restarts_with_gains"],
                     "restarts_with_losses": row["restarts_with_losses"],
-                    "best_restart": f"+{row['best_restart']}" if row["best_restart"] > 0 else str(row["best_restart"]),
-                    "worst_restart": f"+{row['worst_restart']}" if row["worst_restart"] > 0 else str(row["worst_restart"]),
-                    "restart_rating": "Excellent" if row["avg_positions_gained"] > 1 else "Good" if row["avg_positions_gained"] > 0 else "Poor",
+                    "best_restart": f"+{row['best_restart']}"
+                    if row["best_restart"] > 0
+                    else str(row["best_restart"]),
+                    "worst_restart": f"+{row['worst_restart']}"
+                    if row["worst_restart"] > 0
+                    else str(row["worst_restart"]),
+                    "restart_rating": "Excellent"
+                    if row["avg_positions_gained"] > 1
+                    else "Good"
+                    if row["avg_positions_gained"] > 0
+                    else "Poor",
                 }
                 for row in rows
             ]
@@ -7313,11 +7928,20 @@ async def get_season_phase_performance(
                     "early_season_points": row["early_points"],
                     "mid_season_points": row["mid_points"],
                     "late_season_points": row["late_points"],
-                    "early_avg_position": round(row["early_avg_pos"], 1) if row["early_avg_pos"] else None,
-                    "mid_avg_position": round(row["mid_avg_pos"], 1) if row["mid_avg_pos"] else None,
-                    "late_avg_position": round(row["late_avg_pos"], 1) if row["late_avg_pos"] else None,
-                    "season_trend": "Improving" if row["position_trend"] and row["position_trend"] < -1 else
-                                   "Declining" if row["position_trend"] and row["position_trend"] > 1 else "Consistent",
+                    "early_avg_position": round(row["early_avg_pos"], 1)
+                    if row["early_avg_pos"]
+                    else None,
+                    "mid_avg_position": round(row["mid_avg_pos"], 1)
+                    if row["mid_avg_pos"]
+                    else None,
+                    "late_avg_position": round(row["late_avg_pos"], 1)
+                    if row["late_avg_pos"]
+                    else None,
+                    "season_trend": "Improving"
+                    if row["position_trend"] and row["position_trend"] < -1
+                    else "Declining"
+                    if row["position_trend"] and row["position_trend"] > 1
+                    else "Consistent",
                     "total_points": row["early_points"] + row["mid_points"] + row["late_points"],
                 }
                 for row in rows
@@ -7404,10 +8028,18 @@ async def get_back_to_back_performance(
                     "driver": row["driver_id"],
                     "back_to_back_races": row["back_to_back_races"],
                     "standalone_races": row["standalone_races"],
-                    "avg_points_back_to_back": round(row["avg_points_btb"], 1) if row["avg_points_btb"] else 0,
-                    "avg_points_standalone": round(row["avg_points_standalone"], 1) if row["avg_points_standalone"] else 0,
-                    "points_difference": round((row["avg_points_btb"] or 0) - (row["avg_points_standalone"] or 0), 1),
-                    "handles_btb": "Well" if (row["avg_points_btb"] or 0) >= (row["avg_points_standalone"] or 0) else "Struggles",
+                    "avg_points_back_to_back": round(row["avg_points_btb"], 1)
+                    if row["avg_points_btb"]
+                    else 0,
+                    "avg_points_standalone": round(row["avg_points_standalone"], 1)
+                    if row["avg_points_standalone"]
+                    else 0,
+                    "points_difference": round(
+                        (row["avg_points_btb"] or 0) - (row["avg_points_standalone"] or 0), 1
+                    ),
+                    "handles_btb": "Well"
+                    if (row["avg_points_btb"] or 0) >= (row["avg_points_standalone"] or 0)
+                    else "Struggles",
                 }
                 for row in rows
             ]
@@ -7501,11 +8133,24 @@ async def get_championship_pressure_performance(
                     "driver": row["driver_id"],
                     "races_in_title_fight": row["races_in_contention"],
                     "races_out_of_contention": row["races_out"],
-                    "avg_points_under_pressure": round(row["avg_points_under_pressure"], 1) if row["avg_points_under_pressure"] else 0,
-                    "avg_points_relaxed": round(row["avg_points_no_pressure"], 1) if row["avg_points_no_pressure"] else 0,
-                    "pressure_effect": round((row["avg_points_under_pressure"] or 0) - (row["avg_points_no_pressure"] or 0), 1),
-                    "handles_pressure": "Thrives" if (row["avg_points_under_pressure"] or 0) > (row["avg_points_no_pressure"] or 0) else
-                                       "Struggles" if (row["avg_points_under_pressure"] or 0) < (row["avg_points_no_pressure"] or 0) - 2 else "Neutral",
+                    "avg_points_under_pressure": round(row["avg_points_under_pressure"], 1)
+                    if row["avg_points_under_pressure"]
+                    else 0,
+                    "avg_points_relaxed": round(row["avg_points_no_pressure"], 1)
+                    if row["avg_points_no_pressure"]
+                    else 0,
+                    "pressure_effect": round(
+                        (row["avg_points_under_pressure"] or 0)
+                        - (row["avg_points_no_pressure"] or 0),
+                        1,
+                    ),
+                    "handles_pressure": "Thrives"
+                    if (row["avg_points_under_pressure"] or 0)
+                    > (row["avg_points_no_pressure"] or 0)
+                    else "Struggles"
+                    if (row["avg_points_under_pressure"] or 0)
+                    < (row["avg_points_no_pressure"] or 0) - 2
+                    else "Neutral",
                 }
                 for row in rows
             ]
@@ -7595,13 +8240,22 @@ async def get_pit_exit_performance(
                 {
                     "driver": row["driver_id"],
                     "pit_stops": row["pit_stops"],
-                    "avg_pit_duration": round(row["avg_pit_duration"], 3) if row["avg_pit_duration"] else None,
+                    "avg_pit_duration": round(row["avg_pit_duration"], 3)
+                    if row["avg_pit_duration"]
+                    else None,
                     "avg_outlap_time": round(row["avg_outlap_time"], 3),
-                    "avg_second_lap": round(row["avg_second_lap"], 3) if row["avg_second_lap"] else None,
-                    "warmup_penalty": f"+{row['avg_warmup_delta']:.3f}s" if row["avg_warmup_delta"] else "N/A",
+                    "avg_second_lap": round(row["avg_second_lap"], 3)
+                    if row["avg_second_lap"]
+                    else None,
+                    "warmup_penalty": f"+{row['avg_warmup_delta']:.3f}s"
+                    if row["avg_warmup_delta"]
+                    else "N/A",
                     "best_outlap": round(row["best_outlap"], 3),
-                    "pit_exit_rating": "Excellent" if row["avg_warmup_delta"] and row["avg_warmup_delta"] < 2 else
-                                      "Good" if row["avg_warmup_delta"] and row["avg_warmup_delta"] < 4 else "Average",
+                    "pit_exit_rating": "Excellent"
+                    if row["avg_warmup_delta"] and row["avg_warmup_delta"] < 2
+                    else "Good"
+                    if row["avg_warmup_delta"] and row["avg_warmup_delta"] < 4
+                    else "Average",
                 }
                 for row in rows
             ]
@@ -7695,8 +8349,11 @@ async def get_defensive_driving_stats(
                     "positions_lost": row["positions_lost"],
                     "total_racing_laps": row["total_laps"],
                     "defense_success_rate": f"{row['defense_success_rate']}%",
-                    "defensive_rating": "Excellent" if row["defense_success_rate"] > 85 else
-                                       "Good" if row["defense_success_rate"] > 75 else "Average",
+                    "defensive_rating": "Excellent"
+                    if row["defense_success_rate"] > 85
+                    else "Good"
+                    if row["defense_success_rate"] > 75
+                    else "Average",
                 }
                 for row in rows
             ]
@@ -7786,11 +8443,20 @@ async def get_traffic_management(
                     "driver": row["driver_id"],
                     "races_with_lead_laps": row["races_leading"],
                     "total_lead_laps": row["total_laps_leading"],
-                    "clean_air_pace": round(row["avg_clean_air_pace"], 3) if row["avg_clean_air_pace"] else None,
-                    "traffic_pace": round(row["avg_traffic_pace"], 3) if row["avg_traffic_pace"] else None,
-                    "traffic_penalty": f"+{row['traffic_penalty']:.3f}s" if row["traffic_penalty"] else "N/A",
-                    "traffic_handling": "Excellent" if row["traffic_penalty"] and row["traffic_penalty"] < 0.3 else
-                                       "Good" if row["traffic_penalty"] and row["traffic_penalty"] < 0.6 else "Struggles",
+                    "clean_air_pace": round(row["avg_clean_air_pace"], 3)
+                    if row["avg_clean_air_pace"]
+                    else None,
+                    "traffic_pace": round(row["avg_traffic_pace"], 3)
+                    if row["avg_traffic_pace"]
+                    else None,
+                    "traffic_penalty": f"+{row['traffic_penalty']:.3f}s"
+                    if row["traffic_penalty"]
+                    else "N/A",
+                    "traffic_handling": "Excellent"
+                    if row["traffic_penalty"] and row["traffic_penalty"] < 0.3
+                    else "Good"
+                    if row["traffic_penalty"] and row["traffic_penalty"] < 0.6
+                    else "Struggles",
                 }
                 for row in rows
             ]
@@ -7879,7 +8545,9 @@ async def get_fuel_adjusted_pace(
                 {
                     "driver": row["driver_id"],
                     "heavy_fuel_pace": round(row["heavy_fuel_pace"], 3),
-                    "mid_fuel_pace": round(row["mid_fuel_pace"], 3) if row["mid_fuel_pace"] else None,
+                    "mid_fuel_pace": round(row["mid_fuel_pace"], 3)
+                    if row["mid_fuel_pace"]
+                    else None,
                     "light_fuel_pace": round(row["light_fuel_pace"], 3),
                     "fuel_burn_effect": f"-{row['heavy_fuel_pace'] - row['light_fuel_pace']:.3f}s",
                     "pace_improvement_pct": f"{((row['heavy_fuel_pace'] - row['light_fuel_pace']) / row['heavy_fuel_pace'] * 100):.1f}%",
@@ -7988,10 +8656,17 @@ async def get_tire_cliff_analysis(
                     "total_stint_laps": row["total_stint_laps"],
                     "cliff_events": row["cliff_events"],
                     "cliff_frequency": f"{row['cliff_frequency']}%",
-                    "worst_dropoff": f"+{row['worst_dropoff']:.3f}s" if row["worst_dropoff"] else "N/A",
-                    "avg_degradation": f"+{row['avg_degradation']:.3f}s/lap" if row["avg_degradation"] else "N/A",
-                    "tire_management": "Excellent" if row["cliff_frequency"] < 2 else
-                                      "Good" if row["cliff_frequency"] < 5 else "Poor",
+                    "worst_dropoff": f"+{row['worst_dropoff']:.3f}s"
+                    if row["worst_dropoff"]
+                    else "N/A",
+                    "avg_degradation": f"+{row['avg_degradation']:.3f}s/lap"
+                    if row["avg_degradation"]
+                    else "N/A",
+                    "tire_management": "Excellent"
+                    if row["cliff_frequency"] < 2
+                    else "Good"
+                    if row["cliff_frequency"] < 5
+                    else "Poor",
                 }
                 for row in rows
             ]

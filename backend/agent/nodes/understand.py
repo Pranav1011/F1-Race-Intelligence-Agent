@@ -6,15 +6,16 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agent.schemas.query import QueryUnderstanding, AnalysisType, AnalysisScope
-from agent.prompts.understand import UNDERSTAND_SYSTEM, UNDERSTAND_PROMPT
 from agent.llm import LLMRouter
+from agent.prompts.understand import UNDERSTAND_PROMPT, UNDERSTAND_SYSTEM
+from agent.schemas.query import AnalysisScope, AnalysisType, QueryUnderstanding
 
 logger = logging.getLogger(__name__)
 
 # Observability imports (optional - graceful degradation)
 try:
-    from observability.sentry_integration import add_breadcrumb, capture_exception, span
+    from observability.sentry_integration import add_breadcrumb, capture_exception
+
     SENTRY_AVAILABLE = True
 except ImportError:
     SENTRY_AVAILABLE = False
@@ -82,7 +83,9 @@ async def understand_query(state: dict, llm_router: LLMRouter) -> dict[str, Any]
     if preprocessed:
         hints_parts = []
         if preprocessed.get("intent"):
-            hints_parts.append(f"Detected intent: {preprocessed['intent']} (confidence: {preprocessed.get('intent_confidence', 0):.2f})")
+            hints_parts.append(
+                f"Detected intent: {preprocessed['intent']} (confidence: {preprocessed.get('intent_confidence', 0):.2f})"
+            )
         if preprocessed.get("drivers"):
             hints_parts.append(f"Detected drivers: {', '.join(preprocessed['drivers'])}")
         if preprocessed.get("teams"):
@@ -92,29 +95,41 @@ async def understand_query(state: dict, llm_router: LLMRouter) -> dict[str, Any]
         if preprocessed.get("year"):
             hints_parts.append(f"Year: {preprocessed['year']}")
         if preprocessed.get("is_comparison"):
-            hints_parts.append(f"This is a comparison query ({preprocessed.get('comparison_type', 'driver')} comparison)")
+            hints_parts.append(
+                f"This is a comparison query ({preprocessed.get('comparison_type', 'driver')} comparison)"
+            )
         if preprocessed.get("corrections"):
             corrections = preprocessed["corrections"]
-            corrections_str = ", ".join([f"'{c['original']}' → '{c['corrected']}'" for c in corrections])
+            corrections_str = ", ".join(
+                [f"'{c['original']}' → '{c['corrected']}'" for c in corrections]
+            )
             hints_parts.append(f"Typo corrections applied: {corrections_str}")
         if preprocessed.get("suggested_tools"):
             hints_parts.append(f"Suggested tools: {', '.join(preprocessed['suggested_tools'][:3])}")
 
         if hints_parts:
-            preprocessing_hints = "\n\nPREPROCESSING HINTS (use these to speed up understanding):\n" + "\n".join(f"- {h}" for h in hints_parts)
+            preprocessing_hints = (
+                "\n\nPREPROCESSING HINTS (use these to speed up understanding):\n"
+                + "\n".join(f"- {h}" for h in hints_parts)
+            )
 
-    prompt = UNDERSTAND_PROMPT.format(
-        user_message=user_message,
-        conversation_history=conversation_history,
-        user_context=user_context,
-    ) + preprocessing_hints
+    prompt = (
+        UNDERSTAND_PROMPT.format(
+            user_message=user_message,
+            conversation_history=conversation_history,
+            user_context=user_context,
+        )
+        + preprocessing_hints
+    )
 
     try:
         # Use router's ainvoke for automatic fallback on rate limits
-        response = await llm_router.ainvoke([
-            SystemMessage(content=UNDERSTAND_SYSTEM),
-            HumanMessage(content=prompt),
-        ])
+        response = await llm_router.ainvoke(
+            [
+                SystemMessage(content=UNDERSTAND_SYSTEM),
+                HumanMessage(content=prompt),
+            ]
+        )
 
         # Parse JSON response
         content = response.content

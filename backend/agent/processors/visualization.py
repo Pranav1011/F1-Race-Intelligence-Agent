@@ -5,13 +5,10 @@ from typing import Any
 
 from agent.schemas.analysis import (
     ChartType,
-    VisualizationSpec,
-    LapAnalysis,
     StintSummary,
-    DriverComparison,
+    VisualizationSpec,
 )
 from agent.schemas.query import AnalysisType
-
 
 # F1 team colors for driver visualization
 DRIVER_COLORS = {
@@ -70,16 +67,12 @@ def select_viz_type(
     # Check for specific metric keywords
     metrics_lower = [m.lower() for m in metrics]
     wants_consistency = any(
-        word in m for m in metrics_lower
+        word in m
+        for m in metrics_lower
         for word in ["consistency", "consistent", "variation", "spread"]
     )
     wants_distribution = any(
-        word in m for m in metrics_lower
-        for word in ["distribution", "histogram", "frequency"]
-    )
-    wants_comparison = any(
-        word in m for m in metrics_lower
-        for word in ["compare", "vs", "versus", "difference", "delta"]
+        word in m for m in metrics_lower for word in ["distribution", "histogram", "frequency"]
     )
 
     if analysis_type == AnalysisType.COMPARISON:
@@ -202,8 +195,7 @@ def _generate_lap_progression(
         for driver in drivers:
             driver_laps = lap_data.get(driver, [])
             lap_record = next(
-                (l for l in driver_laps if l.get("lap_number") == lap_num),
-                None
+                (lap for lap in driver_laps if lap.get("lap_number") == lap_num), None
             )
             if lap_record:
                 # Handle both 'lap_time' and 'lap_time_seconds' field names
@@ -276,27 +268,31 @@ def _generate_tire_strategy(
         stints = stint_data.get(driver, [])
         for stint in stints:
             if isinstance(stint, StintSummary):
-                chart_data.append({
-                    "driver": driver,
-                    "stint": stint.stint_number,
-                    "compound": stint.compound,
-                    "start_lap": stint.start_lap,
-                    "end_lap": stint.end_lap,
-                    "total_laps": stint.total_laps,
-                    "avg_pace": stint.average_pace,
-                    "color": COMPOUND_COLORS.get(stint.compound.upper(), "#888888"),
-                })
+                chart_data.append(
+                    {
+                        "driver": driver,
+                        "stint": stint.stint_number,
+                        "compound": stint.compound,
+                        "start_lap": stint.start_lap,
+                        "end_lap": stint.end_lap,
+                        "total_laps": stint.total_laps,
+                        "avg_pace": stint.average_pace,
+                        "color": COMPOUND_COLORS.get(stint.compound.upper(), "#888888"),
+                    }
+                )
             elif isinstance(stint, dict):
-                chart_data.append({
-                    "driver": driver,
-                    "stint": stint.get("stint_number", 1),
-                    "compound": stint.get("compound", "UNKNOWN"),
-                    "start_lap": stint.get("start_lap", 0),
-                    "end_lap": stint.get("end_lap", 0),
-                    "total_laps": stint.get("total_laps", 0),
-                    "avg_pace": stint.get("average_pace"),
-                    "color": COMPOUND_COLORS.get(stint.get("compound", "").upper(), "#888888"),
-                })
+                chart_data.append(
+                    {
+                        "driver": driver,
+                        "stint": stint.get("stint_number", 1),
+                        "compound": stint.get("compound", "UNKNOWN"),
+                        "start_lap": stint.get("start_lap", 0),
+                        "end_lap": stint.get("end_lap", 0),
+                        "total_laps": stint.get("total_laps", 0),
+                        "avg_pace": stint.get("average_pace"),
+                        "color": COMPOUND_COLORS.get(stint.get("compound", "").upper(), "#888888"),
+                    }
+                )
 
     return VisualizationSpec(
         id=str(uuid.uuid4()),
@@ -377,14 +373,19 @@ def _generate_race_progress(
         for driver in drivers:
             driver_laps = lap_data.get(driver, [])
             lap_record = next(
-                (l for l in driver_laps if l.get("lap_number") == lap_num),
-                None
+                (lap for lap in driver_laps if lap.get("lap_number") == lap_num), None
             )
             if lap_record:
                 point[f"{driver}_position"] = lap_record.get("position", 0)
-                point[f"{driver}_time"] = lap_record.get("lap_time_seconds") or lap_record.get("lap_time")
+                point[f"{driver}_time"] = lap_record.get("lap_time_seconds") or lap_record.get(
+                    "lap_time"
+                )
                 point[f"{driver}_compound"] = lap_record.get("compound", "MEDIUM")
-                point[f"{driver}_pit"] = lap_record.get("stint", 1) != lap_record.get("prev_stint", 1) if "prev_stint" in lap_record else False
+                point[f"{driver}_pit"] = (
+                    lap_record.get("stint", 1) != lap_record.get("prev_stint", 1)
+                    if "prev_stint" in lap_record
+                    else False
+                )
         chart_data.append(point)
 
     return VisualizationSpec(
@@ -430,8 +431,7 @@ def _generate_lap_comparison(
             for driver in drivers:
                 driver_laps = lap_data.get(driver, [])
                 lap_record = next(
-                    (l for l in driver_laps if l.get("lap_number") == lap_num),
-                    None
+                    (lap for lap in driver_laps if lap.get("lap_number") == lap_num), None
                 )
                 if lap_record:
                     lap_time = lap_record.get("lap_time") or lap_record.get("lap_time_seconds")
@@ -503,8 +503,8 @@ def _generate_delta_line(
 
     # Get lap times for first two drivers
     driver_1, driver_2 = drivers[0], drivers[1]
-    laps_1 = {l.get("lap_number"): l for l in lap_data.get(driver_1, [])}
-    laps_2 = {l.get("lap_number"): l for l in lap_data.get(driver_2, [])}
+    laps_1 = {lap.get("lap_number"): lap for lap in lap_data.get(driver_1, [])}
+    laps_2 = {lap.get("lap_number"): lap for lap in lap_data.get(driver_2, [])}
 
     if not laps_1 or not laps_2:
         return None
@@ -525,12 +525,14 @@ def _generate_delta_line(
             lap_delta = time_2 - time_1  # Positive = driver_1 faster
             cumulative_delta += lap_delta
 
-            chart_data.append({
-                "lap": lap_num,
-                "lap_delta": round(lap_delta, 3),
-                "cumulative_delta": round(cumulative_delta, 3),
-                "faster": driver_1 if lap_delta > 0 else driver_2,
-            })
+            chart_data.append(
+                {
+                    "lap": lap_num,
+                    "lap_delta": round(lap_delta, 3),
+                    "cumulative_delta": round(cumulative_delta, 3),
+                    "faster": driver_1 if lap_delta > 0 else driver_2,
+                }
+            )
 
     if not chart_data:
         return None
@@ -585,30 +587,34 @@ def _generate_box_plot(
             q2_idx = n // 2
             q3_idx = (3 * n) // 4
 
-            chart_data.append({
-                "driver": driver,
-                "min": round(lap_times_sorted[0], 3),
-                "q1": round(lap_times_sorted[q1_idx], 3),
-                "median": round(lap_times_sorted[q2_idx], 3),
-                "q3": round(lap_times_sorted[q3_idx], 3),
-                "max": round(lap_times_sorted[-1], 3),
-                "mean": round(sum(lap_times) / len(lap_times), 3),
-                "count": n,
-                "color": DRIVER_COLORS.get(driver, "#888888"),
-            })
+            chart_data.append(
+                {
+                    "driver": driver,
+                    "min": round(lap_times_sorted[0], 3),
+                    "q1": round(lap_times_sorted[q1_idx], 3),
+                    "median": round(lap_times_sorted[q2_idx], 3),
+                    "q3": round(lap_times_sorted[q3_idx], 3),
+                    "max": round(lap_times_sorted[-1], 3),
+                    "mean": round(sum(lap_times) / len(lap_times), 3),
+                    "count": n,
+                    "color": DRIVER_COLORS.get(driver, "#888888"),
+                }
+            )
         elif isinstance(analysis, dict) and analysis.get("average_pace"):
             # Fallback to analysis data
-            chart_data.append({
-                "driver": driver,
-                "min": analysis.get("fastest_lap"),
-                "q1": None,
-                "median": analysis.get("average_pace"),
-                "q3": None,
-                "max": None,
-                "mean": analysis.get("average_pace"),
-                "count": analysis.get("total_laps", 0),
-                "color": DRIVER_COLORS.get(driver, "#888888"),
-            })
+            chart_data.append(
+                {
+                    "driver": driver,
+                    "min": analysis.get("fastest_lap"),
+                    "q1": None,
+                    "median": analysis.get("average_pace"),
+                    "q3": None,
+                    "max": None,
+                    "mean": analysis.get("average_pace"),
+                    "count": analysis.get("total_laps", 0),
+                    "color": DRIVER_COLORS.get(driver, "#888888"),
+                }
+            )
 
     if not chart_data:
         return None
@@ -711,15 +717,17 @@ def _generate_violin_plot(
 
             # Calculate density estimation points (simplified)
             # For frontend, we'll pass the raw distribution data
-            chart_data.append({
-                "driver": driver,
-                "values": [round(t, 3) for t in times_sorted],
-                "min": round(times_sorted[0], 3),
-                "max": round(times_sorted[-1], 3),
-                "median": round(times_sorted[n // 2], 3),
-                "mean": round(sum(times) / len(times), 3),
-                "color": DRIVER_COLORS.get(driver, "#888888"),
-            })
+            chart_data.append(
+                {
+                    "driver": driver,
+                    "values": [round(t, 3) for t in times_sorted],
+                    "min": round(times_sorted[0], 3),
+                    "max": round(times_sorted[-1], 3),
+                    "median": round(times_sorted[n // 2], 3),
+                    "mean": round(sum(times) / len(times), 3),
+                    "color": DRIVER_COLORS.get(driver, "#888888"),
+                }
+            )
 
     if not chart_data:
         return None
@@ -755,14 +763,16 @@ def _generate_scatter(
             tire_life = lap.get("tyre_life") or lap.get("tire_life")
 
             if time and tire_life and time < 200:
-                chart_data.append({
-                    "driver": driver,
-                    "tire_age": tire_life,
-                    "lap_time": round(time, 3),
-                    "compound": lap.get("compound", "UNKNOWN"),
-                    "lap_number": lap.get("lap_number"),
-                    "color": DRIVER_COLORS.get(driver, "#888888"),
-                })
+                chart_data.append(
+                    {
+                        "driver": driver,
+                        "tire_age": tire_life,
+                        "lap_time": round(time, 3),
+                        "compound": lap.get("compound", "UNKNOWN"),
+                        "lap_number": lap.get("lap_number"),
+                        "color": DRIVER_COLORS.get(driver, "#888888"),
+                    }
+                )
 
     if not chart_data:
         return None

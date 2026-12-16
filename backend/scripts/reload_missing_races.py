@@ -15,8 +15,8 @@ from pathlib import Path
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import fastf1
 import asyncpg
+import fastf1
 
 # Configure logging
 logging.basicConfig(
@@ -60,7 +60,7 @@ async def load_lap_data(
 
     try:
         # Get session from FastF1
-        session = fastf1.get_session(year, round_number, 'R')
+        session = fastf1.get_session(year, round_number, "R")
         session.load(telemetry=False, weather=False, messages=False)
 
         laps = session.laps
@@ -76,6 +76,7 @@ async def load_lap_data(
                 return None
             try:
                 import math
+
                 if isinstance(value, float) and math.isnan(value):
                     return None
                 return int(value)
@@ -88,6 +89,7 @@ async def load_lap_data(
                 return None
             try:
                 import math
+
                 if isinstance(value, float) and math.isnan(value):
                     return None
                 if hasattr(value, "total_seconds"):
@@ -113,7 +115,9 @@ async def load_lap_data(
                 "compound": str(lap.get("Compound", "")),
                 "tyre_life": safe_int(lap.get("TyreLife")),
                 "stint": safe_int(lap.get("Stint")),
-                "is_personal_best": bool(lap.get("IsPersonalBest", False)) if lap.get("IsPersonalBest") is not None else False,
+                "is_personal_best": bool(lap.get("IsPersonalBest", False))
+                if lap.get("IsPersonalBest") is not None
+                else False,
                 "position": safe_int(lap.get("Position")),
             }
             # Skip laps without essential data
@@ -175,10 +179,7 @@ async def main():
     fastf1.Cache.enable_cache(cache_dir)
 
     # Connect to database
-    db_url = os.getenv(
-        "TIMESCALE_URL",
-        "postgresql://f1:f1_password@timescaledb:5432/f1_telemetry"
-    )
+    db_url = os.getenv("TIMESCALE_URL", "postgresql://f1:f1_password@timescaledb:5432/f1_telemetry")
 
     logger.info("Connecting to database...")
     pool = await asyncpg.create_pool(db_url, min_size=1, max_size=5)

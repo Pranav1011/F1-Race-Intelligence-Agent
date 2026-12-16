@@ -5,8 +5,8 @@ Provides:
 - Session state via Redis (short-term working memory)
 """
 
-from memory.user_memory import UserMemory, get_user_memory
 from memory.session_state import SessionState, get_session_state
+from memory.user_memory import UserMemory, get_user_memory
 
 __all__ = [
     "UserMemory",

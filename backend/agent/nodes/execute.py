@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 # Observability imports (optional - graceful degradation)
 try:
     from observability.sentry_integration import add_breadcrumb
+
     SENTRY_AVAILABLE = True
 except ImportError:
     SENTRY_AVAILABLE = False
@@ -149,19 +150,24 @@ async def execute_tools(
     calls = []
     for tool_id, result in results.items():
         name = tool_map[tool_id].tool_name
-        outcome = "failed" if is_failed_result(result) else (
-            "data" if is_usable_result(result) else "empty"
+        outcome = (
+            "failed"
+            if is_failed_result(result)
+            else ("data" if is_usable_result(result) else "empty")
         )
-        calls.append(Lookup(
-            tool=name if name in sources else "unknown_tool",
-            source=sources.get(name, "Unknown"),
-            outcome=outcome,
-            duration_ms=execution_times[tool_id],
-        ))
+        calls.append(
+            Lookup(
+                tool=name if name in sources else "unknown_tool",
+                source=sources.get(name, "Unknown"),
+                outcome=outcome,
+                duration_ms=execution_times[tool_id],
+            )
+        )
     report = LookupRound(duration_ms=round((time.perf_counter() - started) * 1000), calls=calls)
-    return {"raw_data": results, "lookup_rounds": [
-        *state.get("lookup_rounds", []), report.model_dump()
-    ]}
+    return {
+        "raw_data": results,
+        "lookup_rounds": [*state.get("lookup_rounds", []), report.model_dump()],
+    }
 
 
 async def _execute_single_tool(tool_call: ToolCall, tool_registry: dict) -> Any:
@@ -223,38 +229,47 @@ def _build_tool_registry(
         if isinstance(timescale_tools, list):
             add_tools_from_list(timescale_tools)
         else:
-            add_tools_from_object(timescale_tools, [
-                "get_lap_times",
-                "get_session_results",
-                "get_driver_stint_summary",
-                "compare_driver_pace",
-                "get_tire_degradation",
-                "get_available_sessions",
-            ])
+            add_tools_from_object(
+                timescale_tools,
+                [
+                    "get_lap_times",
+                    "get_session_results",
+                    "get_driver_stint_summary",
+                    "compare_driver_pace",
+                    "get_tire_degradation",
+                    "get_available_sessions",
+                ],
+            )
 
     # Neo4j tools
     if neo4j_tools:
         if isinstance(neo4j_tools, list):
             add_tools_from_list(neo4j_tools)
         else:
-            add_tools_from_object(neo4j_tools, [
-                "get_driver_info",
-                "get_race_info",
-                "get_driver_stints_graph",
-                "find_similar_situations",
-            ])
+            add_tools_from_object(
+                neo4j_tools,
+                [
+                    "get_driver_info",
+                    "get_race_info",
+                    "get_driver_stints_graph",
+                    "find_similar_situations",
+                ],
+            )
 
     # Vector tools
     if vector_tools:
         if isinstance(vector_tools, list):
             add_tools_from_list(vector_tools)
         else:
-            add_tools_from_object(vector_tools, [
-                "search_race_reports",
-                "search_regulations",
-                "search_reddit_discussions",
-                "search_past_analyses",
-                "store_analysis",
-            ])
+            add_tools_from_object(
+                vector_tools,
+                [
+                    "search_race_reports",
+                    "search_regulations",
+                    "search_reddit_discussions",
+                    "search_past_analyses",
+                    "store_analysis",
+                ],
+            )
 
     return registry

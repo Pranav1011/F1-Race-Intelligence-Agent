@@ -9,16 +9,16 @@ Handles rate limiting, errors, and automatic failover.
 import logging
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
-from langchain_ollama import ChatOllama
-from ollama import ResponseError as OllamaResponseError
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
+from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI  # DeepSeek uses OpenAI-compatible API
+from ollama import ResponseError as OllamaResponseError
 from tenacity import (
     retry,
     retry_if_exception_type,
@@ -37,7 +37,7 @@ DEFAULT_OLLAMA_MODEL = "llama3.1:8b"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 
 
-class LLMProvider(str, Enum):
+class LLMProvider(StrEnum):
     """Available LLM providers."""
 
     OPENAI = "openai"

@@ -3,17 +3,15 @@
 import logging
 from typing import Any
 
-from agent.schemas.query import QueryUnderstanding, AnalysisType
-from agent.schemas.analysis import (
-    ProcessedAnalysis,
-    ChartType,
-    LapAnalysis,
-    StintSummary,
-)
-from agent.processors.lap_analysis import process_lap_times, calculate_lap_statistics
 from agent.processors.comparison import compute_driver_comparison, extract_comparison_insights
+from agent.processors.lap_analysis import calculate_lap_statistics, process_lap_times
 from agent.processors.strategy import process_stint_data
 from agent.processors.visualization import select_viz_type
+from agent.schemas.analysis import (
+    LapAnalysis,
+    ProcessedAnalysis,
+)
+from agent.schemas.query import AnalysisType, QueryUnderstanding
 
 logger = logging.getLogger(__name__)
 
@@ -54,10 +52,10 @@ async def process_data(state: dict) -> dict[str, Any]:
         # Check multiple patterns: "head_to_head", "h2h", "head2head", "comparison"
         tool_lower = tool_id.lower()
         is_h2h_tool = (
-            "head_to_head" in tool_lower or
-            "h2h" in tool_lower or
-            "head2head" in tool_lower or
-            ("compare" in tool_lower and "driver" in tool_lower)
+            "head_to_head" in tool_lower
+            or "h2h" in tool_lower
+            or "head2head" in tool_lower
+            or ("compare" in tool_lower and "driver" in tool_lower)
         )
 
         # Also detect h2h data by structure (has pace_delta, comparable_laps fields)
@@ -149,9 +147,12 @@ async def process_data(state: dict) -> dict[str, Any]:
             s3_delta = h2h.get("s3_delta", 0)
             if s1_delta or s2_delta or s3_delta:
                 sector_insights = []
-                if s1_delta: sector_insights.append(f"S1: {'+' if s1_delta > 0 else ''}{s1_delta:.3f}s")
-                if s2_delta: sector_insights.append(f"S2: {'+' if s2_delta > 0 else ''}{s2_delta:.3f}s")
-                if s3_delta: sector_insights.append(f"S3: {'+' if s3_delta > 0 else ''}{s3_delta:.3f}s")
+                if s1_delta:
+                    sector_insights.append(f"S1: {'+' if s1_delta > 0 else ''}{s1_delta:.3f}s")
+                if s2_delta:
+                    sector_insights.append(f"S2: {'+' if s2_delta > 0 else ''}{s2_delta:.3f}s")
+                if s3_delta:
+                    sector_insights.append(f"S3: {'+' if s3_delta > 0 else ''}{s3_delta:.3f}s")
                 processed.key_insights.append(
                     f"Sector deltas ({driver_1} vs {driver_2}): {', '.join(sector_insights)}"
                 )
@@ -218,7 +219,26 @@ async def process_data(state: dict) -> dict[str, Any]:
     return {"processed_analysis": processed.model_dump()}
 
 
-_NON_DRIVER_TOKENS = {"LAP", "LAPS", "H2H", "MAP", "MAX", "SET", "GET", "TOP", "NEW", "OLD", "RAW", "ALL", "AVG", "MIN", "FOR", "VIA", "KEY", "RUN"}
+_NON_DRIVER_TOKENS = {
+    "LAP",
+    "LAPS",
+    "H2H",
+    "MAP",
+    "MAX",
+    "SET",
+    "GET",
+    "TOP",
+    "NEW",
+    "OLD",
+    "RAW",
+    "ALL",
+    "AVG",
+    "MIN",
+    "FOR",
+    "VIA",
+    "KEY",
+    "RUN",
+}
 
 
 def _extract_driver_from_tool_id(tool_id: str) -> str | None:

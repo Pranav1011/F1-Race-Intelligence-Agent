@@ -5,18 +5,19 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from agent.schemas.query import QueryUnderstanding
-from agent.schemas.analysis import ProcessedAnalysis
-from agent.prompts.generate import GENERATE_SYSTEM, GENERATE_PROMPT
-from agent.processors.visualization import generate_viz_spec
 from agent.llm import LLMRouter
 from agent.nodes.understand import get_last_human_message
+from agent.processors.visualization import generate_viz_spec
+from agent.prompts.generate import GENERATE_PROMPT, GENERATE_SYSTEM
+from agent.schemas.analysis import ProcessedAnalysis
+from agent.schemas.query import QueryUnderstanding
 
 logger = logging.getLogger(__name__)
 
 # Observability imports (optional - graceful degradation)
 try:
     from observability.sentry_integration import add_breadcrumb, capture_exception
+
     SENTRY_AVAILABLE = True
 except ImportError:
     SENTRY_AVAILABLE = False
@@ -48,7 +49,9 @@ async def generate_response(state: dict, llm_router: LLMRouter) -> dict[str, Any
             category="agent",
             level="info",
             data={
-                "query_type": understanding.query_type.value if hasattr(understanding.query_type, "value") else str(understanding.query_type),
+                "query_type": understanding.query_type.value
+                if hasattr(understanding.query_type, "value")
+                else str(understanding.query_type),
                 "completeness_score": processed.completeness_score,
                 "has_viz": bool(processed.recommended_viz),
                 "has_enriched_context": bool(enriched_context),
@@ -91,10 +94,12 @@ async def generate_response(state: dict, llm_router: LLMRouter) -> dict[str, Any
 
     try:
         # Use router's ainvoke for automatic fallback on rate limits
-        response = await llm_router.ainvoke([
-            SystemMessage(content=GENERATE_SYSTEM),
-            HumanMessage(content=prompt),
-        ])
+        response = await llm_router.ainvoke(
+            [
+                SystemMessage(content=GENERATE_SYSTEM),
+                HumanMessage(content=prompt),
+            ]
+        )
 
         analysis_result = response.content
 
@@ -102,9 +107,7 @@ async def generate_response(state: dict, llm_router: LLMRouter) -> dict[str, Any
         viz_spec = None
         if processed.recommended_viz:
             viz_data = {
-                "lap_analysis": {
-                    d: a.model_dump() for d, a in processed.lap_analysis.items()
-                },
+                "lap_analysis": {d: a.model_dump() for d, a in processed.lap_analysis.items()},
                 "stint_summaries": {
                     d: [s.model_dump() for s in stints]
                     for d, stints in processed.stint_summaries.items()
@@ -206,13 +209,17 @@ def _format_lap_analysis(processed: ProcessedAnalysis) -> str:
         lines.append(f"\n### {driver}")
         lines.append(f"- Total laps: {analysis.total_laps}")
         if analysis.fastest_lap:
-            lines.append(f"- Fastest lap: {analysis.fastest_lap:.3f}s (Lap {analysis.fastest_lap_number})")
+            lines.append(
+                f"- Fastest lap: {analysis.fastest_lap:.3f}s (Lap {analysis.fastest_lap_number})"
+            )
         if analysis.average_pace:
             lines.append(f"- Average pace: {analysis.average_pace:.3f}s")
         if analysis.consistency:
             lines.append(f"- Consistency (std dev): {analysis.consistency:.3f}s")
         if analysis.sector_1_best:
-            lines.append(f"- Best sectors: S1={analysis.sector_1_best:.3f}s, S2={analysis.sector_2_best:.3f}s, S3={analysis.sector_3_best:.3f}s")
+            lines.append(
+                f"- Best sectors: S1={analysis.sector_1_best:.3f}s, S2={analysis.sector_2_best:.3f}s, S3={analysis.sector_3_best:.3f}s"
+            )
 
     return "\n".join(lines)
 
@@ -251,7 +258,9 @@ def _format_comparisons(processed: ProcessedAnalysis) -> str:
             lines.append(f"- Average pace delta: {abs(comp.pace_delta):.3f}s ({faster} faster)")
         if comp.fastest_lap_delta:
             faster = comp.driver_1 if comp.fastest_lap_delta > 0 else comp.driver_2
-            lines.append(f"- Fastest lap delta: {abs(comp.fastest_lap_delta):.3f}s ({faster} faster)")
+            lines.append(
+                f"- Fastest lap delta: {abs(comp.fastest_lap_delta):.3f}s ({faster} faster)"
+            )
         if comp.sector_deltas:
             for sector, delta in comp.sector_deltas.items():
                 if delta != 0:
@@ -334,13 +343,32 @@ def _extract_lap_times_for_viz(state: dict) -> dict[str, list[dict]]:
         # Handle standard lap times data
         if "laps" in tool_lower or "lap_times" in tool_lower:
             # Scan from right so function-name prefixes like 'lap' don't shadow the driver code
-            _NON_DRIVER_TOKENS = {"LAP", "LAPS", "H2H", "MAX", "MAP", "SET", "GET", "TOP", "NEW", "OLD", "RAW", "ALL", "AVG", "MIN", "FOR", "VIA", "KEY", "RUN"}
+            non_driver_tokens = {
+                "LAP",
+                "LAPS",
+                "H2H",
+                "MAX",
+                "MAP",
+                "SET",
+                "GET",
+                "TOP",
+                "NEW",
+                "OLD",
+                "RAW",
+                "ALL",
+                "AVG",
+                "MIN",
+                "FOR",
+                "VIA",
+                "KEY",
+                "RUN",
+            }
             parts = tool_id.split("_")
             driver = None
             for part in reversed(parts):
                 if len(part) == 3 and part.isalpha():
                     cand = part.upper()
-                    if cand not in _NON_DRIVER_TOKENS:
+                    if cand not in non_driver_tokens:
                         driver = cand
                         break
 
@@ -373,16 +401,24 @@ def _extract_lap_times_for_viz(state: dict) -> dict[str, list[dict]]:
                         for lap in lap_data:
                             lap_num = lap.get("lap_number", lap.get("lap", 0))
                             if driver_1:
-                                lap_times[driver_1].append({
-                                    "lap_number": lap_num,
-                                    "lap_time": lap.get(f"{driver_1}_time") or lap.get("driver_1_time"),
-                                    "lap_time_seconds": lap.get(f"{driver_1}_time") or lap.get("driver_1_time"),
-                                })
+                                lap_times[driver_1].append(
+                                    {
+                                        "lap_number": lap_num,
+                                        "lap_time": lap.get(f"{driver_1}_time")
+                                        or lap.get("driver_1_time"),
+                                        "lap_time_seconds": lap.get(f"{driver_1}_time")
+                                        or lap.get("driver_1_time"),
+                                    }
+                                )
                             if driver_2:
-                                lap_times[driver_2].append({
-                                    "lap_number": lap_num,
-                                    "lap_time": lap.get(f"{driver_2}_time") or lap.get("driver_2_time"),
-                                    "lap_time_seconds": lap.get(f"{driver_2}_time") or lap.get("driver_2_time"),
-                                })
+                                lap_times[driver_2].append(
+                                    {
+                                        "lap_number": lap_num,
+                                        "lap_time": lap.get(f"{driver_2}_time")
+                                        or lap.get("driver_2_time"),
+                                        "lap_time_seconds": lap.get(f"{driver_2}_time")
+                                        or lap.get("driver_2_time"),
+                                    }
+                                )
 
     return lap_times

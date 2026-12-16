@@ -115,7 +115,9 @@ def format_stint_analysis(results: list[dict]) -> str:
             laps = s.get("stint_laps", 0)
             avg_pace = s.get("avg_lap_time", 0)
             deg = s.get("degradation_per_lap", 0)
-            lines.append(f"  S{stint_num}: {compound} {laps}laps {avg_pace:.2f}s avg, {deg:+.3f}s/lap deg")
+            lines.append(
+                f"  S{stint_num}: {compound} {laps}laps {avg_pace:.2f}s avg, {deg:+.3f}s/lap deg"
+            )
 
     return "\n".join(lines)
 
@@ -212,9 +214,7 @@ def format_strategy_simulation(result: dict) -> str:
             lines.append(f"{name}: P{predicted_pos} ({time_delta:+.1f}s vs actual)")
 
             if "stints" in scenario:
-                stint_str = " → ".join(
-                    f"{s['compound']}({s['laps']})" for s in scenario["stints"]
-                )
+                stint_str = " → ".join(f"{s['compound']}({s['laps']})" for s in scenario["stints"])
                 lines.append(f"  Strategy: {stint_str}")
 
     if "recommendation" in result:

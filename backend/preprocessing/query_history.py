@@ -7,18 +7,19 @@ Features:
 - Track popular queries and trends
 """
 
+import hashlib
 import json
 import logging
-import hashlib
-from datetime import datetime, timedelta
-from typing import Any
 from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 # Try to import Redis - graceful fallback to in-memory
 try:
     import redis.asyncio as redis
+
     REDIS_AVAILABLE = True
 except ImportError:
     REDIS_AVAILABLE = False
@@ -28,6 +29,7 @@ except ImportError:
 @dataclass
 class QueryHistoryEntry:
     """A single query history entry."""
+
     query: str
     normalized: str
     intent: str
@@ -69,6 +71,7 @@ class QueryHistoryEntry:
 @dataclass
 class QuerySuggestion:
     """A query suggestion."""
+
     text: str
     type: str  # "recent", "popular", "related", "follow_up"
     confidence: float = 1.0
@@ -233,16 +236,18 @@ class QueryHistoryManager:
         if session_key not in self._in_memory_history:
             self._in_memory_history[session_key] = []
         self._in_memory_history[session_key].insert(0, entry.to_dict())
-        self._in_memory_history[session_key] = \
-            self._in_memory_history[session_key][:self.history_limit]
+        self._in_memory_history[session_key] = self._in_memory_history[session_key][
+            : self.history_limit
+        ]
 
         if user_id:
             user_key = f"user:{user_id}"
             if user_key not in self._in_memory_history:
                 self._in_memory_history[user_key] = []
             self._in_memory_history[user_key].insert(0, entry.to_dict())
-            self._in_memory_history[user_key] = \
-                self._in_memory_history[user_key][:self.history_limit]
+            self._in_memory_history[user_key] = self._in_memory_history[user_key][
+                : self.history_limit
+            ]
 
     async def _track_popular(self, query: str, preprocessed: dict):
         """Track popular queries."""
@@ -256,8 +261,7 @@ class QueryHistoryManager:
             await self._redis.zremrangebyrank(self.PREFIX_POPULAR, 0, -self.popular_limit - 1)
             await self._redis.expire(self.PREFIX_POPULAR, 604800)  # 7 days
         else:
-            self._in_memory_popular[normalized] = \
-                self._in_memory_popular.get(normalized, 0) + 1
+            self._in_memory_popular[normalized] = self._in_memory_popular.get(normalized, 0) + 1
 
     async def _index_by_entities(self, entry: QueryHistoryEntry):
         """Index query by entities for related suggestions."""
@@ -315,18 +319,12 @@ class QueryHistoryManager:
         if user_id:
             key = f"{self.PREFIX_USER_HISTORY}{user_id}"
             data = await self._redis.lrange(key, 0, limit - 1)
-            entries = [
-                QueryHistoryEntry.from_dict(json.loads(d))
-                for d in data
-            ]
+            entries = [QueryHistoryEntry.from_dict(json.loads(d)) for d in data]
 
         if not entries and session_id:
             key = f"{self.PREFIX_SESSION_HISTORY}{session_id}"
             data = await self._redis.lrange(key, 0, limit - 1)
-            entries = [
-                QueryHistoryEntry.from_dict(json.loads(d))
-                for d in data
-            ]
+            entries = [QueryHistoryEntry.from_dict(json.loads(d)) for d in data]
 
         return entries
 
@@ -393,12 +391,14 @@ class QueryHistoryManager:
         history = await self.get_history(user_id, session_id, limit=5)
         for entry in history:
             if entry.query.lower() not in seen_queries:
-                suggestions.append(QuerySuggestion(
-                    text=entry.query,
-                    type="recent",
-                    confidence=0.9,
-                    metadata={"intent": entry.intent},
-                ))
+                suggestions.append(
+                    QuerySuggestion(
+                        text=entry.query,
+                        type="recent",
+                        confidence=0.9,
+                        metadata={"intent": entry.intent},
+                    )
+                )
                 seen_queries.add(entry.query.lower())
                 if len(suggestions) >= limit:
                     break
@@ -407,11 +407,13 @@ class QueryHistoryManager:
         popular = await self._get_popular_queries(3)
         for query in popular:
             if query.lower() not in seen_queries:
-                suggestions.append(QuerySuggestion(
-                    text=query,
-                    type="popular",
-                    confidence=0.7,
-                ))
+                suggestions.append(
+                    QuerySuggestion(
+                        text=query,
+                        type="popular",
+                        confidence=0.7,
+                    )
+                )
                 seen_queries.add(query.lower())
 
         # 4. Related by entity
@@ -419,11 +421,13 @@ class QueryHistoryManager:
             related = await self._get_related_by_entity(preprocessed, 2)
             for query in related:
                 if query.lower() not in seen_queries:
-                    suggestions.append(QuerySuggestion(
-                        text=query,
-                        type="related",
-                        confidence=0.6,
-                    ))
+                    suggestions.append(
+                        QuerySuggestion(
+                            text=query,
+                            type="related",
+                            confidence=0.6,
+                        )
+                    )
                     seen_queries.add(query.lower())
 
         return suggestions[:limit]
@@ -454,12 +458,14 @@ class QueryHistoryManager:
             elif "{circuit}" in text:
                 continue  # Skip if no circuit available
 
-            suggestions.append(QuerySuggestion(
-                text=text,
-                type="follow_up",
-                confidence=0.95,
-                metadata={"base_intent": intent},
-            ))
+            suggestions.append(
+                QuerySuggestion(
+                    text=text,
+                    type="follow_up",
+                    confidence=0.95,
+                    metadata={"base_intent": intent},
+                )
+            )
 
         return suggestions
 

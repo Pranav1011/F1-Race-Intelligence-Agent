@@ -251,14 +251,20 @@ class ErgastIngester:
         # Top 10
         for r in race_results[:10]:
             pos_str = f"P{r.position}" if r.position else "DNF"
-            fl_str = f" (FL: {r.fastest_lap_time})" if r.fastest_lap_time and r.fastest_lap_rank == 1 else ""
+            fl_str = (
+                f" (FL: {r.fastest_lap_time})"
+                if r.fastest_lap_time and r.fastest_lap_rank == 1
+                else ""
+            )
             lines.append(f"{pos_str}: {r.driver_name} ({r.constructor}) - {r.points} pts{fl_str}")
 
         # DNFs
         dnfs = [r for r in race_results if r.status and "Finished" not in r.status]
         if dnfs:
             lines.append("")
-            lines.append(f"Retirements: {len(dnfs)} ({', '.join(r.driver_name.split()[-1] for r in dnfs[:5])})")
+            lines.append(
+                f"Retirements: {len(dnfs)} ({', '.join(r.driver_name.split()[-1] for r in dnfs[:5])})"
+            )
 
         return "\n".join(lines)
 

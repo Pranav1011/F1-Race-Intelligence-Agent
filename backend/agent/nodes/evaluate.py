@@ -4,8 +4,8 @@ import logging
 import re
 from typing import Any, Literal
 
-from agent.schemas.analysis import ProcessedAnalysis, EvaluationResult
-from agent.schemas.query import QueryUnderstanding, AnalysisType
+from agent.schemas.analysis import EvaluationResult, ProcessedAnalysis
+from agent.schemas.query import AnalysisType, QueryUnderstanding
 
 logger = logging.getLogger(__name__)
 

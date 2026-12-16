@@ -13,8 +13,9 @@ import json
 import logging
 import os
 import zlib
+from collections.abc import Callable
 from functools import wraps
-from typing import Any, Callable, TypeVar
+from typing import Any, TypeVar
 
 import redis.asyncio as redis
 
@@ -94,7 +95,8 @@ def _generate_cache_key(prefix: str, **kwargs) -> str:
     """
     # Sort kwargs for deterministic key generation
     sorted_args = sorted(
-        (k, v) for k, v in kwargs.items()
+        (k, v)
+        for k, v in kwargs.items()
         if v is not None  # Skip None values
     )
 
@@ -243,6 +245,7 @@ def cached(
         async def get_season_standings(year: int, limit: int = 20):
             ...
     """
+
     def decorator(func: Callable[..., T]) -> Callable[..., T]:
         @wraps(func)
         async def wrapper(*args, **kwargs) -> T:
@@ -251,10 +254,7 @@ def cached(
                 return await func(*args, **kwargs)
 
             # Build cache key from specified params or all kwargs
-            if key_params:
-                cache_kwargs = {k: kwargs.get(k) for k in key_params}
-            else:
-                cache_kwargs = kwargs.copy()
+            cache_kwargs = {k: kwargs.get(k) for k in key_params} if key_params else kwargs.copy()
 
             key = _generate_cache_key(prefix, **cache_kwargs)
 
@@ -275,6 +275,7 @@ def cached(
             return result
 
         return wrapper
+
     return decorator
 
 

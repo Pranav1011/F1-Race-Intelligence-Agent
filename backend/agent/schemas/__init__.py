@@ -1,19 +1,19 @@
 """Pydantic schemas for agent nodes."""
 
+from agent.schemas.analysis import (
+    DriverComparison,
+    EvaluationResult,
+    LapAnalysis,
+    ProcessedAnalysis,
+    StintSummary,
+    VisualizationSpec,
+)
 from agent.schemas.query import (
     AnalysisScope,
     AnalysisType,
+    DataPlan,
     QueryUnderstanding,
     ToolCall,
-    DataPlan,
-)
-from agent.schemas.analysis import (
-    ProcessedAnalysis,
-    EvaluationResult,
-    VisualizationSpec,
-    DriverComparison,
-    LapAnalysis,
-    StintSummary,
 )
 
 __all__ = [

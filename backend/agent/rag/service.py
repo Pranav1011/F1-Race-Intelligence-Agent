@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 # Optional Cohere reranker
 try:
     import cohere
+
     COHERE_AVAILABLE = True
 except ImportError:
     COHERE_AVAILABLE = False
@@ -78,12 +79,27 @@ class RAGService:
         "race_reports": {
             "description": "Journalist articles and race analysis",
             "text_field": "content",
-            "metadata_fields": ["source", "url", "race_id", "season", "drivers", "teams", "published_date"],
+            "metadata_fields": [
+                "source",
+                "url",
+                "race_id",
+                "season",
+                "drivers",
+                "teams",
+                "published_date",
+            ],
         },
         "reddit_discussions": {
             "description": "Reddit r/formula1 discussions",
             "text_field": "content",
-            "metadata_fields": ["post_id", "race_id", "score", "quality_score", "subreddit", "created_at"],
+            "metadata_fields": [
+                "post_id",
+                "race_id",
+                "score",
+                "quality_score",
+                "subreddit",
+                "created_at",
+            ],
         },
         "regulations": {
             "description": "FIA sporting and technical regulations",
@@ -573,7 +589,9 @@ class RAGService:
             self.client.upsert(collection_name=collection, points=points)
             total_added += len(points)
 
-            logger.info(f"Added batch {i // batch_size + 1}: {len(points)} documents to {collection}")
+            logger.info(
+                f"Added batch {i // batch_size + 1}: {len(points)} documents to {collection}"
+            )
 
         return total_added
 
@@ -620,7 +638,9 @@ class RAGService:
                 info = self.client.get_collection(name)
                 stats[name] = {
                     "points_count": getattr(info, "points_count", 0),
-                    "vectors_count": getattr(info, "vectors_count", getattr(info, "points_count", 0)),
+                    "vectors_count": getattr(
+                        info, "vectors_count", getattr(info, "points_count", 0)
+                    ),
                     "status": str(getattr(info, "status", "unknown")),
                 }
             except Exception as e:

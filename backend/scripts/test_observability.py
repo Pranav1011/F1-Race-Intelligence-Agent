@@ -13,10 +13,9 @@ async def test_sentry():
     print("\n=== Testing Sentry Integration ===\n")
 
     from observability.sentry_integration import (
-        init_sentry,
         add_breadcrumb,
         capture_message,
-        capture_exception,
+        init_sentry,
         set_user_context,
         span,
     )
@@ -68,11 +67,10 @@ async def test_langfuse():
     print("\n=== Testing Langfuse Integration (v3 API) ===\n")
 
     from observability.langfuse_tracer import (
-        LangfuseTracer,
-        get_tracer,
-        get_langfuse_handler,
-        observe,
         LANGCHAIN_CALLBACK_AVAILABLE,
+        get_langfuse_handler,
+        get_tracer,
+        observe,
     )
 
     print(f"  LangChain callback available: {LANGCHAIN_CALLBACK_AVAILABLE}")
@@ -121,17 +119,17 @@ async def test_agent_integration():
 
     # Test that imports work correctly
     try:
-        from agent.nodes.understand import SENTRY_AVAILABLE as understand_sentry
-        from agent.nodes.execute import SENTRY_AVAILABLE as execute_sentry
-        from agent.nodes.generate import SENTRY_AVAILABLE as generate_sentry
-        from agent.nodes.evaluate import SENTRY_AVAILABLE as evaluate_sentry
+        from agent.nodes.evaluate import SENTRY_AVAILABLE as EVALUATE_SENTRY
+        from agent.nodes.execute import SENTRY_AVAILABLE as EXECUTE_SENTRY
+        from agent.nodes.generate import SENTRY_AVAILABLE as GENERATE_SENTRY
+        from agent.nodes.understand import SENTRY_AVAILABLE as UNDERSTAND_SENTRY
 
-        print(f"✓ understand node: SENTRY_AVAILABLE={understand_sentry}")
-        print(f"✓ execute node: SENTRY_AVAILABLE={execute_sentry}")
-        print(f"✓ generate node: SENTRY_AVAILABLE={generate_sentry}")
-        print(f"✓ evaluate node: SENTRY_AVAILABLE={evaluate_sentry}")
+        print(f"✓ understand node: SENTRY_AVAILABLE={UNDERSTAND_SENTRY}")
+        print(f"✓ execute node: SENTRY_AVAILABLE={EXECUTE_SENTRY}")
+        print(f"✓ generate node: SENTRY_AVAILABLE={GENERATE_SENTRY}")
+        print(f"✓ evaluate node: SENTRY_AVAILABLE={EVALUATE_SENTRY}")
 
-        if all([understand_sentry, execute_sentry, generate_sentry, evaluate_sentry]):
+        if all([UNDERSTAND_SENTRY, EXECUTE_SENTRY, GENERATE_SENTRY, EVALUATE_SENTRY]):
             print("\n✓ All agent nodes have Sentry integration available!")
         else:
             print("\n⚠ Some nodes don't have Sentry available (check imports)")
@@ -144,8 +142,8 @@ async def test_agent_integration():
     try:
         from agent.graph import F1Agent
 
-        agent = F1Agent(enable_memory=False)
-        print(f"✓ F1Agent created successfully")
+        F1Agent(enable_memory=False)
+        print("✓ F1Agent created successfully")
 
     except Exception as e:
         print(f"✗ Error creating F1Agent: {e}")

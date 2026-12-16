@@ -30,11 +30,17 @@ def compute_driver_comparison(
     # Sector deltas
     sector_deltas = {}
     if driver_1_analysis.sector_1_best and driver_2_analysis.sector_1_best:
-        sector_deltas["S1"] = round(driver_2_analysis.sector_1_best - driver_1_analysis.sector_1_best, 3)
+        sector_deltas["S1"] = round(
+            driver_2_analysis.sector_1_best - driver_1_analysis.sector_1_best, 3
+        )
     if driver_1_analysis.sector_2_best and driver_2_analysis.sector_2_best:
-        sector_deltas["S2"] = round(driver_2_analysis.sector_2_best - driver_1_analysis.sector_2_best, 3)
+        sector_deltas["S2"] = round(
+            driver_2_analysis.sector_2_best - driver_1_analysis.sector_2_best, 3
+        )
     if driver_1_analysis.sector_3_best and driver_2_analysis.sector_3_best:
-        sector_deltas["S3"] = round(driver_2_analysis.sector_3_best - driver_1_analysis.sector_3_best, 3)
+        sector_deltas["S3"] = round(
+            driver_2_analysis.sector_3_best - driver_1_analysis.sector_3_best, 3
+        )
 
     return DriverComparison(
         driver_1=driver_1_analysis.driver,
@@ -89,9 +95,7 @@ def extract_comparison_insights(comparison: DriverComparison) -> list[str]:
     return insights
 
 
-def compute_multi_driver_comparison(
-    analyses: dict[str, LapAnalysis]
-) -> list[DriverComparison]:
+def compute_multi_driver_comparison(analyses: dict[str, LapAnalysis]) -> list[DriverComparison]:
     """
     Compute pairwise comparisons for multiple drivers.
 
@@ -105,11 +109,8 @@ def compute_multi_driver_comparison(
     drivers = list(analyses.keys())
 
     for i, driver_1 in enumerate(drivers):
-        for driver_2 in drivers[i + 1:]:
-            comparison = compute_driver_comparison(
-                analyses[driver_1],
-                analyses[driver_2]
-            )
+        for driver_2 in drivers[i + 1 :]:
+            comparison = compute_driver_comparison(analyses[driver_1], analyses[driver_2])
             comparisons.append(comparison)
 
     return comparisons

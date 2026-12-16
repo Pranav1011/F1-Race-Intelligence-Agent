@@ -3,14 +3,15 @@
 import logging
 from typing import Any
 
-from agent.schemas.query import QueryUnderstanding, AnalysisType
 from agent.schemas.analysis import ProcessedAnalysis
+from agent.schemas.query import AnalysisType, QueryUnderstanding
 
 logger = logging.getLogger(__name__)
 
 # Observability imports (optional - graceful degradation)
 try:
     from observability.sentry_integration import add_breadcrumb
+
     SENTRY_AVAILABLE = True
 except ImportError:
     SENTRY_AVAILABLE = False
@@ -25,6 +26,7 @@ def _get_rag_service():
     if _rag_service is None:
         try:
             from agent.tools.vector_tools import get_rag_service
+
             _rag_service = get_rag_service()
         except Exception as e:
             logger.warning(f"Could not get RAG service: {e}")
@@ -48,7 +50,7 @@ async def enrich_context(state: dict) -> dict[str, Any]:
         Updated state with enriched_context
     """
     understanding = QueryUnderstanding(**state.get("query_understanding", {}))
-    processed = ProcessedAnalysis(**state.get("processed_analysis", {}))
+    ProcessedAnalysis(**state.get("processed_analysis", {}))
 
     # Build search query from understanding
     search_query = _build_search_query(understanding, state)
@@ -76,28 +78,20 @@ async def enrich_context(state: dict) -> dict[str, Any]:
 
     try:
         # 1. Always search race reports for context
-        race_context = await _search_race_context(
-            rag_service, search_query, understanding
-        )
+        race_context = await _search_race_context(rag_service, search_query, understanding)
         enriched_context["race_context"] = race_context
 
         # 2. Search Reddit for community insights
-        community_insights = await _search_community(
-            rag_service, search_query, understanding
-        )
+        community_insights = await _search_community(rag_service, search_query, understanding)
         enriched_context["community_insights"] = community_insights
 
         # 3. Search regulations if query involves rules/incidents/penalties
         if _needs_regulations(understanding):
-            regulations = await _search_regulations(
-                rag_service, search_query, understanding
-            )
+            regulations = await _search_regulations(rag_service, search_query, understanding)
             enriched_context["regulations"] = regulations
 
         # 4. Search past analyses for consistency
-        similar_analyses = await _search_past_analyses(
-            rag_service, search_query, understanding
-        )
+        similar_analyses = await _search_past_analyses(rag_service, search_query, understanding)
         enriched_context["similar_analyses"] = similar_analyses
 
         # Log enrichment results
@@ -108,6 +102,7 @@ async def enrich_context(state: dict) -> dict[str, Any]:
         logger.error(f"Error in ENRICH node: {e}")
         if SENTRY_AVAILABLE:
             from observability.sentry_integration import capture_exception
+
             capture_exception(e, extra={"node": "enrich"})
 
     return {"enriched_context": enriched_context}
@@ -145,6 +140,7 @@ def _build_search_query(understanding: QueryUnderstanding, state: dict) -> str:
 
     # Add the original query for context
     from agent.nodes.understand import get_last_human_message
+
     original_query = get_last_human_message(state)
     if original_query:
         parts.append(original_query)

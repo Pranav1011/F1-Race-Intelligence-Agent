@@ -19,6 +19,7 @@ async def init_rag(host: str = "qdrant", port: int = 6333):
     """Initialize the RAG service."""
     global _rag_service
     from agent.rag.service import RAGService
+
     _rag_service = RAGService(qdrant_host=host, qdrant_port=port)
     _rag_service.initialize()
     logger.info(f"RAG service initialized for {host}:{port}")

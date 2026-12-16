@@ -65,11 +65,14 @@ async def test_session_state():
             print(f"  - {msg['role']}: {msg['content'][:50]}...")
 
         # Test setting context
-        await session_state.set_context(session_id, {
-            "current_race": "Monaco 2024",
-            "drivers": ["LEC", "SAI"],
-            "query_type": "results",
-        })
+        await session_state.set_context(
+            session_id,
+            {
+                "current_race": "Monaco 2024",
+                "drivers": ["LEC", "SAI"],
+                "query_type": "results",
+            },
+        )
         print("✓ Set session context")
 
         # Test getting context
@@ -77,9 +80,12 @@ async def test_session_state():
         print(f"✓ Retrieved context: {context}")
 
         # Test updating context
-        context = await session_state.update_context(session_id, {
-            "additional_info": "Ferrari 1-2",
-        })
+        context = await session_state.update_context(
+            session_id,
+            {
+                "additional_info": "Ferrari 1-2",
+            },
+        )
         print(f"✓ Updated context: {context}")
 
         # Test cache
@@ -128,8 +134,14 @@ async def test_user_memory():
 
         # Test adding memory
         messages = [
-            {"role": "user", "content": "I'm a huge Ferrari fan and my favorite driver is Charles Leclerc."},
-            {"role": "assistant", "content": "Great! I'll remember that you support Ferrari and Charles Leclerc is your favorite driver."},
+            {
+                "role": "user",
+                "content": "I'm a huge Ferrari fan and my favorite driver is Charles Leclerc.",
+            },
+            {
+                "role": "assistant",
+                "content": "Great! I'll remember that you support Ferrari and Charles Leclerc is your favorite driver.",
+            },
         ]
 
         result = await user_memory.add_memory(
@@ -176,6 +188,7 @@ async def test_user_memory():
     except Exception as e:
         print(f"\n✗ Mem0 UserMemory test FAILED: {e}")
         import traceback
+
         traceback.print_exc()
         return False
 

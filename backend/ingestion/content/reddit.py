@@ -10,7 +10,6 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 
 import httpx
 from qdrant_client import QdrantClient
@@ -42,7 +41,7 @@ class RedditPost:
     created_utc: float
     url: str
     permalink: str
-    flair: Optional[str]
+    flair: str | None
     top_comments: list[dict]
 
     @property
@@ -77,7 +76,7 @@ class RedditScraper:
         self.subreddit = subreddit
         self.base_url = f"{REDDIT_BASE_URL}/r/{subreddit}"
         self.qdrant = QdrantClient(host=qdrant_host, port=qdrant_port)
-        self.encoder: Optional[SentenceTransformer] = None
+        self.encoder: SentenceTransformer | None = None
         self.collection_name = "reddit_discussions"
 
         # HTTP client with proper headers
@@ -97,7 +96,7 @@ class RedditScraper:
         """Close HTTP client."""
         await self.client.aclose()
 
-    async def _fetch_json(self, url: str, retry_count: int = 0) -> Optional[dict]:
+    async def _fetch_json(self, url: str, retry_count: int = 0) -> dict | None:
         """Fetch JSON from Reddit with rate limiting."""
         await asyncio.sleep(RATE_LIMIT_DELAY)
 
@@ -289,12 +288,14 @@ class RedditScraper:
             if body in ["[deleted]", "[removed]", ""]:
                 continue
 
-            comments.append({
-                "id": comment.get("id"),
-                "author": comment.get("author", "[deleted]"),
-                "body": body,
-                "score": comment.get("score", 0),
-            })
+            comments.append(
+                {
+                    "id": comment.get("id"),
+                    "author": comment.get("author", "[deleted]"),
+                    "body": body,
+                    "score": comment.get("score", 0),
+                }
+            )
 
             if len(comments) >= limit:
                 break
@@ -304,12 +305,12 @@ class RedditScraper:
     def _clean_text(self, text: str) -> str:
         """Clean Reddit markdown and formatting."""
         # Remove Reddit markdown links
-        text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
+        text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
         # Remove URLs
-        text = re.sub(r'https?://\S+', '', text)
+        text = re.sub(r"https?://\S+", "", text)
         # Remove excessive whitespace
-        text = re.sub(r'\n{3,}', '\n\n', text)
-        text = re.sub(r' {2,}', ' ', text)
+        text = re.sub(r"\n{3,}", "\n\n", text)
+        text = re.sub(r" {2,}", " ", text)
         return text.strip()
 
     async def ingest_to_qdrant(
@@ -361,7 +362,7 @@ class RedditScraper:
         # Upsert in batches
         ingested = 0
         for i in range(0, len(points), batch_size):
-            batch = points[i:i + batch_size]
+            batch = points[i : i + batch_size]
             self.qdrant.upsert(
                 collection_name=self.collection_name,
                 points=batch,
@@ -378,7 +379,7 @@ async def run_reddit_ingestion(
     qdrant_port: int = 6333,
     top_limit: int = 200,
     hot_limit: int = 50,
-    search_queries: Optional[list[str]] = None,
+    search_queries: list[str] | None = None,
 ):
     """
     Run full Reddit ingestion job.
@@ -425,7 +426,7 @@ async def run_reddit_ingestion(
         logger.info(f"Fetched {len(top_posts)} top posts")
 
         # Fetch hot/trending posts
-        logger.info(f"Fetching hot posts...")
+        logger.info("Fetching hot posts...")
         hot_posts = await scraper.get_hot_posts(limit=hot_limit)
         all_posts.extend(hot_posts)
         logger.info(f"Fetched {len(hot_posts)} hot posts")

@@ -7,7 +7,7 @@ Handles ingestion of text content into the RAG system:
 - Historical data from Ergast API
 """
 
-from ingestion.content.regulations import RegulationsIngester
 from ingestion.content.ergast import ErgastIngester
+from ingestion.content.regulations import RegulationsIngester
 
 __all__ = ["RegulationsIngester", "ErgastIngester"]

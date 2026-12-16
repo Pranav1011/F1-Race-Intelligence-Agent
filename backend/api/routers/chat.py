@@ -8,21 +8,19 @@ import json
 import logging
 import os
 import uuid
-from typing import Optional
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from agent import F1Agent, get_agent
-from agent.schemas.lookup import LookupRound
 from agent.llm import DEFAULT_OLLAMA_BASE_URL, DEFAULT_OLLAMA_MODEL
+from agent.schemas.lookup import LookupRound
+from api.streaming import ClientDisconnectedError, StreamingContext, StreamStage
 from preprocessing import (
-    QueryPreprocessor,
-    PreprocessedQuery,
     QueryHistoryManager,
+    QueryPreprocessor,
     get_history_manager,
 )
-from api.streaming import ClientDisconnectedError, StreamingContext, StreamStage, get_status_message
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -141,7 +139,7 @@ async def chat(message: ChatMessage):
 
     except Exception as e:
         logger.error(f"Chat error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 async def _await_answer_or_disconnect(
@@ -267,12 +265,12 @@ async def websocket_chat(websocket: WebSocket):
                 await ctx.status(StreamStage.UNDERSTANDING, detail=detail)
 
                 # Process message with status callbacks
-                async def status_callback(stage: str, message: str):
+                async def status_callback(stage: str, message: str, *, stream=ctx):
                     try:
                         stage_enum = StreamStage(stage)
                     except ValueError:
                         stage_enum = StreamStage.PROCESSING
-                    await ctx.status(stage_enum, message)
+                    await stream.status(stage_enum, message)
 
                 # Pass preprocessed hints to agent; stop it if the client leaves
                 agent_task = asyncio.create_task(
@@ -354,9 +352,9 @@ class SuggestionResponse(BaseModel):
 
 @router.get("/suggestions")
 async def get_suggestions(
-    session_id: Optional[str] = Query(None),
-    user_id: Optional[str] = Query(None),
-    current_query: Optional[str] = Query(None),
+    session_id: str | None = Query(None),
+    user_id: str | None = Query(None),
+    current_query: str | None = Query(None),
     limit: int = Query(5, ge=1, le=10),
 ) -> list[SuggestionResponse]:
     """

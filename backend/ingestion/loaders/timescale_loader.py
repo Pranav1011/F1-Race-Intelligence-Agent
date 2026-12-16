@@ -6,7 +6,7 @@ Uses hypertables for efficient time-series storage and querying.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import asyncpg
 import pandas as pd
@@ -217,10 +217,14 @@ class TimescaleLoader:
                 # Handle session_date - convert to timezone-aware if needed
                 session_date = session_data.session_date
                 if session_date is not None and pd.notna(session_date):
-                    if hasattr(session_date, 'tz') and session_date.tz is None:
+                    if hasattr(session_date, "tz") and session_date.tz is None:
                         # Localize naive timestamp to UTC
-                        session_date = session_date.tz_localize('UTC')
-                    session_date = session_date.to_pydatetime() if hasattr(session_date, 'to_pydatetime') else session_date
+                        session_date = session_date.tz_localize("UTC")
+                    session_date = (
+                        session_date.to_pydatetime()
+                        if hasattr(session_date, "to_pydatetime")
+                        else session_date
+                    )
                 else:
                     session_date = None
 
@@ -277,32 +281,36 @@ class TimescaleLoader:
             # Handle LapStartTime - convert to timezone-aware if needed
             lap_start_time = row.get("LapStartTime")
             if lap_start_time is not None and pd.notna(lap_start_time):
-                if hasattr(lap_start_time, 'tz') and lap_start_time.tz is None:
-                    lap_start_time = lap_start_time.tz_localize('UTC')
-                if hasattr(lap_start_time, 'to_pydatetime'):
+                if hasattr(lap_start_time, "tz") and lap_start_time.tz is None:
+                    lap_start_time = lap_start_time.tz_localize("UTC")
+                if hasattr(lap_start_time, "to_pydatetime"):
                     lap_start_time = lap_start_time.to_pydatetime()
             else:
                 lap_start_time = None
 
-            records.append((
-                session_id,
-                _str_or_default(row.get("Driver")),
-                _str_or_default(row.get("DriverNumber")),
-                _str_or_default(row.get("Team")),
-                int(row.get("LapNumber", 0)),
-                row.get("LapTimeSeconds"),
-                row.get("Sector1TimeSeconds"),
-                row.get("Sector2TimeSeconds"),
-                row.get("Sector3TimeSeconds"),
-                _str_or_none(row.get("Compound")),
-                int(row["TyreLife"]) if pd.notna(row.get("TyreLife")) else None,
-                int(row["Stint"]) if pd.notna(row.get("Stint")) else None,
-                int(row["Position"]) if pd.notna(row.get("Position")) else None,
-                bool(row.get("IsPersonalBest", False)) if pd.notna(row.get("IsPersonalBest")) else False,
-                bool(row.get("Deleted", False)) if pd.notna(row.get("Deleted")) else False,
-                _str_or_none(row.get("DeletedReason")),
-                lap_start_time,
-            ))
+            records.append(
+                (
+                    session_id,
+                    _str_or_default(row.get("Driver")),
+                    _str_or_default(row.get("DriverNumber")),
+                    _str_or_default(row.get("Team")),
+                    int(row.get("LapNumber", 0)),
+                    row.get("LapTimeSeconds"),
+                    row.get("Sector1TimeSeconds"),
+                    row.get("Sector2TimeSeconds"),
+                    row.get("Sector3TimeSeconds"),
+                    _str_or_none(row.get("Compound")),
+                    int(row["TyreLife"]) if pd.notna(row.get("TyreLife")) else None,
+                    int(row["Stint"]) if pd.notna(row.get("Stint")) else None,
+                    int(row["Position"]) if pd.notna(row.get("Position")) else None,
+                    bool(row.get("IsPersonalBest", False))
+                    if pd.notna(row.get("IsPersonalBest"))
+                    else False,
+                    bool(row.get("Deleted", False)) if pd.notna(row.get("Deleted")) else False,
+                    _str_or_none(row.get("DeletedReason")),
+                    lap_start_time,
+                )
+            )
 
         if records:
             await conn.executemany(
@@ -329,21 +337,23 @@ class TimescaleLoader:
 
         records = []
         for _, row in results.iterrows():
-            records.append((
-                session_id,
-                _str_or_default(row.get("Abbreviation")),
-                _str_or_default(row.get("DriverNumber")),
-                _str_or_default(row.get("FullName")),
-                _str_or_default(row.get("TeamName")),
-                int(row["Position"]) if pd.notna(row.get("Position")) else None,
-                int(row["GridPosition"]) if pd.notna(row.get("GridPosition")) else None,
-                _str_or_default(row.get("Status")),
-                float(row["Points"]) if pd.notna(row.get("Points")) else 0,
-                row.get("TimeSeconds"),
-                row.get("Q1Seconds"),
-                row.get("Q2Seconds"),
-                row.get("Q3Seconds"),
-            ))
+            records.append(
+                (
+                    session_id,
+                    _str_or_default(row.get("Abbreviation")),
+                    _str_or_default(row.get("DriverNumber")),
+                    _str_or_default(row.get("FullName")),
+                    _str_or_default(row.get("TeamName")),
+                    int(row["Position"]) if pd.notna(row.get("Position")) else None,
+                    int(row["GridPosition"]) if pd.notna(row.get("GridPosition")) else None,
+                    _str_or_default(row.get("Status")),
+                    float(row["Points"]) if pd.notna(row.get("Points")) else 0,
+                    row.get("TimeSeconds"),
+                    row.get("Q1Seconds"),
+                    row.get("Q2Seconds"),
+                    row.get("Q3Seconds"),
+                )
+            )
 
         if records:
             await conn.executemany(
@@ -392,28 +402,30 @@ class TimescaleLoader:
 
                 # Normalize to tz-aware UTC pydatetime for asyncpg (TIMESTAMPTZ column)
                 if isinstance(time_val, pd.Timedelta):
-                    time_val = datetime(2000, 1, 1, tzinfo=timezone.utc) + time_val
+                    time_val = datetime(2000, 1, 1, tzinfo=UTC) + time_val
                 else:
                     if hasattr(time_val, "tz") and time_val.tz is None:
                         time_val = time_val.tz_localize("UTC")
                     if hasattr(time_val, "to_pydatetime"):
                         time_val = time_val.to_pydatetime()
 
-                records.append((
-                    time_val,
-                    session_id,
-                    driver_id,
-                    float(row["Distance"]) if pd.notna(row.get("Distance")) else None,
-                    float(row["Speed"]) if pd.notna(row.get("Speed")) else None,
-                    int(row["RPM"]) if pd.notna(row.get("RPM")) else None,
-                    int(row["nGear"]) if pd.notna(row.get("nGear")) else None,
-                    float(row["Throttle"]) if pd.notna(row.get("Throttle")) else None,
-                    float(row["Brake"]) if pd.notna(row.get("Brake")) else None,
-                    int(row["DRS"]) if pd.notna(row.get("DRS")) else None,
-                    float(row["X"]) if pd.notna(row.get("X")) else None,
-                    float(row["Y"]) if pd.notna(row.get("Y")) else None,
-                    float(row["Z"]) if pd.notna(row.get("Z")) else None,
-                ))
+                records.append(
+                    (
+                        time_val,
+                        session_id,
+                        driver_id,
+                        float(row["Distance"]) if pd.notna(row.get("Distance")) else None,
+                        float(row["Speed"]) if pd.notna(row.get("Speed")) else None,
+                        int(row["RPM"]) if pd.notna(row.get("RPM")) else None,
+                        int(row["nGear"]) if pd.notna(row.get("nGear")) else None,
+                        float(row["Throttle"]) if pd.notna(row.get("Throttle")) else None,
+                        float(row["Brake"]) if pd.notna(row.get("Brake")) else None,
+                        int(row["DRS"]) if pd.notna(row.get("DRS")) else None,
+                        float(row["X"]) if pd.notna(row.get("X")) else None,
+                        float(row["Y"]) if pd.notna(row.get("Y")) else None,
+                        float(row["Z"]) if pd.notna(row.get("Z")) else None,
+                    )
+                )
 
             if records:
                 # Batch insert in chunks
@@ -452,24 +464,27 @@ class TimescaleLoader:
             # Convert to a datetime by adding to a reference date
             if isinstance(time_val, pd.Timedelta):
                 # Use a reference datetime (epoch + timedelta offset)
-                from datetime import datetime, timezone
-                time_val = datetime(2000, 1, 1, tzinfo=timezone.utc) + time_val
-            elif hasattr(time_val, 'tz') and time_val.tz is None:
-                time_val = time_val.tz_localize('UTC')
-            if hasattr(time_val, 'to_pydatetime'):
+                from datetime import datetime
+
+                time_val = datetime(2000, 1, 1, tzinfo=UTC) + time_val
+            elif hasattr(time_val, "tz") and time_val.tz is None:
+                time_val = time_val.tz_localize("UTC")
+            if hasattr(time_val, "to_pydatetime"):
                 time_val = time_val.to_pydatetime()
 
-            records.append((
-                time_val,
-                session_id,
-                float(row["AirTemp"]) if pd.notna(row.get("AirTemp")) else None,
-                float(row["TrackTemp"]) if pd.notna(row.get("TrackTemp")) else None,
-                float(row["Humidity"]) if pd.notna(row.get("Humidity")) else None,
-                float(row["Pressure"]) if pd.notna(row.get("Pressure")) else None,
-                float(row["WindSpeed"]) if pd.notna(row.get("WindSpeed")) else None,
-                int(row["WindDirection"]) if pd.notna(row.get("WindDirection")) else None,
-                bool(row.get("Rainfall", False)),
-            ))
+            records.append(
+                (
+                    time_val,
+                    session_id,
+                    float(row["AirTemp"]) if pd.notna(row.get("AirTemp")) else None,
+                    float(row["TrackTemp"]) if pd.notna(row.get("TrackTemp")) else None,
+                    float(row["Humidity"]) if pd.notna(row.get("Humidity")) else None,
+                    float(row["Pressure"]) if pd.notna(row.get("Pressure")) else None,
+                    float(row["WindSpeed"]) if pd.notna(row.get("WindSpeed")) else None,
+                    int(row["WindDirection"]) if pd.notna(row.get("WindDirection")) else None,
+                    bool(row.get("Rainfall", False)),
+                )
+            )
 
         if records:
             await conn.executemany(

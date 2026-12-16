@@ -10,10 +10,10 @@ Provides input validation and structured error handling for edge cases:
 """
 
 import logging
-from enum import Enum
-from typing import Any
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -22,8 +22,10 @@ logger = logging.getLogger(__name__)
 # ERROR TYPES
 # ============================================================
 
+
 class ErrorCode(Enum):
     """Structured error codes for better error handling."""
+
     # Validation errors
     INVALID_YEAR = "INVALID_YEAR"
     INVALID_RACE_NAME = "INVALID_RACE_NAME"
@@ -57,6 +59,7 @@ class ErrorCode(Enum):
 @dataclass
 class ValidationResult:
     """Result of validation with structured error info."""
+
     is_valid: bool
     error_code: ErrorCode | None = None
     error_message: str | None = None
@@ -228,6 +231,7 @@ DRIVER_NAME_VARIATIONS = {
 # VALIDATION FUNCTIONS
 # ============================================================
 
+
 def validate_year(year: int | None) -> ValidationResult:
     """
     Validate that a year is a valid F1 season.
@@ -361,9 +365,7 @@ def validate_race_name(race_name: str | None) -> ValidationResult:
     # Check for partial matches
     matches = []
     for alias, canonical in RACE_NAME_ALIASES.items():
-        if race_lower in alias or alias in race_lower:
-            matches.append(canonical)
-        elif race_lower in canonical.lower():
+        if race_lower in alias or alias in race_lower or race_lower in canonical.lower():
             matches.append(canonical)
 
     matches = list(set(matches))  # Remove duplicates
@@ -430,7 +432,13 @@ def validate_session_type(session_type: str | None) -> ValidationResult:
         error_code=ErrorCode.INVALID_SESSION_TYPE,
         error_message=f"Invalid session type '{session_type}'",
         suggestion="Valid session types are:",
-        alternatives=["R (Race)", "Q (Qualifying)", "FP1/FP2/FP3 (Practice)", "S (Sprint)", "SQ (Sprint Qualifying)"],
+        alternatives=[
+            "R (Race)",
+            "Q (Qualifying)",
+            "FP1/FP2/FP3 (Practice)",
+            "S (Sprint)",
+            "SQ (Sprint Qualifying)",
+        ],
     )
 
 
@@ -486,6 +494,7 @@ def normalize_race_name(race_name: str) -> str:
 # ============================================================
 # RESULT VALIDATION
 # ============================================================
+
 
 def validate_tool_result(
     result: Any,
@@ -602,7 +611,7 @@ def check_driver_in_result(
             error_code=ErrorCode.DRIVER_NOT_IN_RACE,
             error_message=f"Driver {driver_upper} not found in this session",
             suggestion="This driver may not have participated. Available drivers:",
-            alternatives=sorted(list(found_drivers))[:10],
+            alternatives=sorted(found_drivers)[:10],
         )
 
     return ValidationResult(is_valid=True)
@@ -611,6 +620,7 @@ def check_driver_in_result(
 # ============================================================
 # HELPER FUNCTIONS
 # ============================================================
+
 
 def create_user_friendly_error(
     error_code: ErrorCode,
@@ -671,14 +681,20 @@ def suggest_alternatives_for_empty_result(
 
     if year:
         if year > 2024:
-            suggestions.append(f"The {year} season may not have complete data yet. Try 2024 or earlier.")
+            suggestions.append(
+                f"The {year} season may not have complete data yet. Try 2024 or earlier."
+            )
         elif year < 2018:
-            suggestions.append(f"Detailed telemetry for {year} may be limited. Data coverage improves for 2018 onwards.")
+            suggestions.append(
+                f"Detailed telemetry for {year} may be limited. Data coverage improves for 2018 onwards."
+            )
 
     if driver:
         norm_driver = normalize_driver_id(driver)
         if norm_driver in DRIVER_ABBREVIATIONS:
-            suggestions.append(f"Verify {DRIVER_ABBREVIATIONS[norm_driver]} participated in this race.")
+            suggestions.append(
+                f"Verify {DRIVER_ABBREVIATIONS[norm_driver]} participated in this race."
+            )
 
     if race:
         norm_race = normalize_race_name(race)
@@ -686,7 +702,9 @@ def suggest_alternatives_for_empty_result(
             suggestions.append(f"Try searching for '{norm_race}' instead.")
 
     if query_type == "lap_times":
-        suggestions.append("Lap time data is typically only available for race sessions, not all practice sessions.")
+        suggestions.append(
+            "Lap time data is typically only available for race sessions, not all practice sessions."
+        )
 
     if query_type == "weather":
         suggestions.append("Weather data may not be available for all historical races.")

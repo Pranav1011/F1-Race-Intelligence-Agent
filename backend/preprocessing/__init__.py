@@ -5,16 +5,16 @@ Provides fuzzy matching, query expansion, intent classification,
 and query history/suggestions for preprocessing user queries.
 """
 
-from preprocessing.query_preprocessor import QueryPreprocessor, PreprocessedQuery
 from preprocessing.fuzzy_matcher import FuzzyMatcher, MatchResult
-from preprocessing.query_expander import QueryExpander, ExpandedQuery
-from preprocessing.intent_classifier import IntentClassifier, ClassifiedIntent
+from preprocessing.intent_classifier import ClassifiedIntent, IntentClassifier
+from preprocessing.query_expander import ExpandedQuery, QueryExpander
 from preprocessing.query_history import (
-    QueryHistoryManager,
     QueryHistoryEntry,
+    QueryHistoryManager,
     QuerySuggestion,
     get_history_manager,
 )
+from preprocessing.query_preprocessor import PreprocessedQuery, QueryPreprocessor
 
 __all__ = [
     "QueryPreprocessor",

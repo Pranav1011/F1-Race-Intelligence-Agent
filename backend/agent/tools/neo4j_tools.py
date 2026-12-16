@@ -5,7 +5,6 @@ Tools for querying the F1 knowledge graph.
 """
 
 import logging
-from typing import Any
 
 from langchain_core.tools import tool
 from neo4j import AsyncGraphDatabase

@@ -14,3 +14,7 @@ Updated 2026-11-11. Every quantitative/technical claim maps to a committed artif
 | Ordinary words in the example prompts never resolve to drivers/teams ("Who", "lap", "at", "of", "pit"); "Verstappen", "Norris", "Monza" do | VERIFIED | `backend/tests/test_preprocessing/test_fuzzy_matcher.py` | `pytest tests/test_preprocessing` | 2026-11-11 |
 
 **Scope:** consolidation applied to the 79 TimescaleDB tools (88% of the original token tax). Neo4j (8) + vector (5) not yet consolidated; the 8 dispatchers are not yet bound at runtime; switching the binding touches the execute wrapper and the planner's tool names and needs the DBs stood up to validate end-to-end. Measurement is DB-free (schema token cost).
+
+## December 2026 planner update
+
+The original schema measurement above is historical. The executor still registers all 92 functions. With `F1_PLANNER_MODE=consolidated`, the planning prompt now groups database functions and validation maps each proposed call to an original function before execution. The other 13 functions remain directly accessible. Six scripted paired cases cover the five groups and one standalone lookup. No live inference or query-success improvement has been measured. See `backend/eval/replay_routes.py` and `backend/tests/test_tools/test_routing.py`.

@@ -10,7 +10,7 @@ Provides short-term working memory for agent sessions:
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import redis.asyncio as redis
@@ -129,8 +129,8 @@ class SessionState:
         session_data = {
             "session_id": session_id,
             "user_id": user_id,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "last_activity": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
+            "last_activity": datetime.now(UTC).isoformat(),
             "message_count": 0,
             "metadata": metadata or {},
         }
@@ -181,7 +181,7 @@ class SessionState:
             return None
 
         session.update(updates)
-        session["last_activity"] = datetime.now(timezone.utc).isoformat()
+        session["last_activity"] = datetime.now(UTC).isoformat()
 
         key = f"{self.PREFIX_SESSION}{session_id}"
         await self._client.set(key, json.dumps(session), ex=self.TTL_SESSION)
@@ -246,7 +246,7 @@ class SessionState:
         message = {
             "role": role,
             "content": content,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "metadata": metadata or {},
         }
 

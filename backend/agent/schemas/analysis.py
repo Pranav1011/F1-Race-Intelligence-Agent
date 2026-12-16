@@ -1,35 +1,37 @@
 """Schemas for data processing and analysis results."""
 
-from enum import Enum
+from enum import StrEnum
+
 from pydantic import BaseModel, Field
 
 
-class ChartType(str, Enum):
+class ChartType(StrEnum):
     """Supported visualization types."""
+
     # Line charts
-    LAP_PROGRESSION = "lap_progression"     # Line chart of lap times
-    LAP_COMPARISON = "lap_comparison"       # Head-to-head lap time comparison
-    DELTA_LINE = "delta_line"               # Lap-by-lap time delta between drivers
+    LAP_PROGRESSION = "lap_progression"  # Line chart of lap times
+    LAP_COMPARISON = "lap_comparison"  # Head-to-head lap time comparison
+    DELTA_LINE = "delta_line"  # Lap-by-lap time delta between drivers
 
     # Distribution charts
-    BOX_PLOT = "box_plot"                   # Lap time distribution/consistency
-    HISTOGRAM = "histogram"                 # Lap time frequency distribution
-    VIOLIN_PLOT = "violin_plot"             # Distribution comparison
+    BOX_PLOT = "box_plot"  # Lap time distribution/consistency
+    HISTOGRAM = "histogram"  # Lap time frequency distribution
+    VIOLIN_PLOT = "violin_plot"  # Distribution comparison
 
     # Bar charts
-    BAR_CHART = "bar_chart"                 # Generic bar chart
-    SECTOR_COMPARISON = "sector_comparison" # Grouped bar for sectors
+    BAR_CHART = "bar_chart"  # Generic bar chart
+    SECTOR_COMPARISON = "sector_comparison"  # Grouped bar for sectors
 
     # F1-specific charts
-    POSITION_BATTLE = "position_battle"     # Race trace / position changes
-    TIRE_STRATEGY = "tire_strategy"         # Gantt-style strategy timeline
-    GAP_EVOLUTION = "gap_evolution"         # Gap to leader over laps
-    RACE_PROGRESS = "race_progress"         # Animated race replay with car icons
-    SPEED_TRACE = "speed_trace"             # Telemetry speed overlay
+    POSITION_BATTLE = "position_battle"  # Race trace / position changes
+    TIRE_STRATEGY = "tire_strategy"  # Gantt-style strategy timeline
+    GAP_EVOLUTION = "gap_evolution"  # Gap to leader over laps
+    RACE_PROGRESS = "race_progress"  # Animated race replay with car icons
+    SPEED_TRACE = "speed_trace"  # Telemetry speed overlay
 
     # Other
-    SCATTER = "scatter"                     # Scatter plot (e.g., tire deg)
-    TABLE = "table"                         # Data table
+    SCATTER = "scatter"  # Scatter plot (e.g., tire deg)
+    TABLE = "table"  # Data table
 
 
 class LapAnalysis(BaseModel):
@@ -71,8 +73,7 @@ class DriverComparison(BaseModel):
     driver_2_fastest: float | None = Field(default=None)
     fastest_lap_delta: float | None = Field(default=None)
     sector_deltas: dict[str, float] = Field(
-        default_factory=dict,
-        description="Sector-by-sector delta (S1, S2, S3)"
+        default_factory=dict, description="Sector-by-sector delta (S1, S2, S3)"
     )
     laps_compared: int = Field(default=0)
 
@@ -83,21 +84,13 @@ class VisualizationSpec(BaseModel):
     id: str = Field(description="Unique ID for this visualization")
     type: ChartType = Field(description="Type of chart to render")
     title: str = Field(description="Chart title")
-    data: list[dict] = Field(
-        default_factory=list,
-        description="Data points for the chart"
-    )
-    config: dict = Field(
-        default_factory=dict,
-        description="Chart-specific configuration"
-    )
+    data: list[dict] = Field(default_factory=list, description="Data points for the chart")
+    config: dict = Field(default_factory=dict, description="Chart-specific configuration")
     drivers: list[str] = Field(
-        default_factory=list,
-        description="Drivers in the chart (for color coding)"
+        default_factory=list, description="Drivers in the chart (for color coding)"
     )
     annotations: list[dict] = Field(
-        default_factory=list,
-        description="Annotations (pit stops, incidents, etc.)"
+        default_factory=list, description="Annotations (pit stops, incidents, etc.)"
     )
 
 
@@ -106,66 +99,37 @@ class ProcessedAnalysis(BaseModel):
 
     # Aggregated data
     lap_analysis: dict[str, LapAnalysis] = Field(
-        default_factory=dict,
-        description="Per-driver lap analysis"
+        default_factory=dict, description="Per-driver lap analysis"
     )
     stint_summaries: dict[str, list[StintSummary]] = Field(
-        default_factory=dict,
-        description="Per-driver stint summaries"
+        default_factory=dict, description="Per-driver stint summaries"
     )
     comparisons: list[DriverComparison] = Field(
-        default_factory=list,
-        description="Driver comparisons"
+        default_factory=list, description="Driver comparisons"
     )
 
     # Key insights (pre-computed for LLM)
-    key_insights: list[str] = Field(
-        default_factory=list,
-        description="Pre-computed key findings"
-    )
+    key_insights: list[str] = Field(default_factory=list, description="Pre-computed key findings")
 
     # Data quality metrics
     completeness_score: float = Field(
-        default=0.0,
-        ge=0.0,
-        le=1.0,
-        description="How complete is the data (0-1)"
+        default=0.0, ge=0.0, le=1.0, description="How complete is the data (0-1)"
     )
     confidence_score: float = Field(
-        default=0.0,
-        ge=0.0,
-        le=1.0,
-        description="How reliable is the data (0-1)"
+        default=0.0, ge=0.0, le=1.0, description="How reliable is the data (0-1)"
     )
-    missing_data: list[str] = Field(
-        default_factory=list,
-        description="Data we couldn't fetch"
-    )
+    missing_data: list[str] = Field(default_factory=list, description="Data we couldn't fetch")
 
     # Visualization recommendations
     recommended_viz: list[ChartType] = Field(
-        default_factory=list,
-        description="Recommended chart types for this analysis"
+        default_factory=list, description="Recommended chart types for this analysis"
     )
 
 
 class EvaluationResult(BaseModel):
     """Output of the EVALUATE node - decision on data sufficiency."""
 
-    is_sufficient: bool = Field(
-        description="Is the data sufficient to generate a good response?"
-    )
-    score: float = Field(
-        default=0.0,
-        ge=0.0,
-        le=1.0,
-        description="Overall quality score"
-    )
-    feedback: str = Field(
-        default="",
-        description="Feedback for PLAN node if looping back"
-    )
-    iteration: int = Field(
-        default=0,
-        description="Current iteration count"
-    )
+    is_sufficient: bool = Field(description="Is the data sufficient to generate a good response?")
+    score: float = Field(default=0.0, ge=0.0, le=1.0, description="Overall quality score")
+    feedback: str = Field(default="", description="Feedback for PLAN node if looping back")
+    iteration: int = Field(default=0, description="Current iteration count")

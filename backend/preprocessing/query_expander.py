@@ -7,13 +7,13 @@ Handles:
 - Smart inference (natural language → structured intent)
 """
 
-import re
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from preprocessing.fuzzy_matcher import FuzzyMatcher, MatchResult
+from preprocessing.fuzzy_matcher import FuzzyMatcher
 
 logger = logging.getLogger(__name__)
 
@@ -187,10 +187,7 @@ class QueryExpander:
                 driver_count = sum(1 for e in entities if self.fuzzy_matcher.match_driver(e))
                 team_count = sum(1 for e in entities if self.fuzzy_matcher.match_team(e))
 
-                if driver_count >= team_count:
-                    comp_type = "driver"
-                else:
-                    comp_type = "team"
+                comp_type = "driver" if driver_count >= team_count else "team"
 
                 return True, comp_type, entities
 

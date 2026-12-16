@@ -3,8 +3,8 @@
 import statistics
 from typing import Any
 
-from agent.schemas.analysis import StintSummary
 from agent.processors.lap_analysis import calculate_degradation
+from agent.schemas.analysis import StintSummary
 
 
 def process_stint_data(laps: list[dict], driver: str) -> list[StintSummary]:
@@ -53,23 +53,23 @@ def process_stint_data(laps: list[dict], driver: str) -> list[StintSummary]:
         # Find pit lap (last lap of stint, if not the final stint)
         pit_lap = end_lap if stint_num < max(stints.keys()) else None
 
-        summaries.append(StintSummary(
-            stint_number=stint_num,
-            compound=compound,
-            start_lap=start_lap,
-            end_lap=end_lap,
-            total_laps=len(stint_laps),
-            average_pace=round(avg_pace, 3) if avg_pace else None,
-            degradation_per_lap=degradation,
-            pit_in_lap=pit_lap,
-        ))
+        summaries.append(
+            StintSummary(
+                stint_number=stint_num,
+                compound=compound,
+                start_lap=start_lap,
+                end_lap=end_lap,
+                total_laps=len(stint_laps),
+                average_pace=round(avg_pace, 3) if avg_pace else None,
+                degradation_per_lap=degradation,
+                pit_in_lap=pit_lap,
+            )
+        )
 
     return summaries
 
 
-def analyze_strategy(
-    driver_stints: dict[str, list[StintSummary]]
-) -> dict[str, Any]:
+def analyze_strategy(driver_stints: dict[str, list[StintSummary]]) -> dict[str, Any]:
     """
     Analyze and compare strategies across drivers.
 

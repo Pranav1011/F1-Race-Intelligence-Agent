@@ -16,7 +16,7 @@ from pathlib import Path
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from ingestion.orchestrator import IngestionOrchestrator, IngestionConfig
+from ingestion.orchestrator import IngestionConfig, IngestionOrchestrator
 
 # Log file path
 LOG_FILE = "/tmp/f1_ingestion.log"
@@ -94,7 +94,7 @@ async def main():
                 year=year,
                 include_practice=False,  # Skip practice to save time/space
                 include_qualifying=True,  # Include quali for strategy analysis
-                include_telemetry=True,   # Full telemetry
+                include_telemetry=True,  # Full telemetry
             )
 
             # Progress stats

@@ -116,7 +116,7 @@ class Neo4jLoader:
                 ):
                     await self._create_stints(session, session_data)
 
-            logger.info(f"Successfully loaded session into Neo4j")
+            logger.info("Successfully loaded session into Neo4j")
             return True
 
         except Exception as e:
@@ -256,20 +256,42 @@ class Neo4jLoader:
             driver_laps = laps[laps["Driver"] == driver_id]
 
             # Group by stint
-            stints = driver_laps.groupby("Stint").agg({
-                "LapNumber": ["min", "max", "count"],
-                "Compound": "first",
-            }).reset_index()
+            stints = (
+                driver_laps.groupby("Stint")
+                .agg(
+                    {
+                        "LapNumber": ["min", "max", "count"],
+                        "Compound": "first",
+                    }
+                )
+                .reset_index()
+            )
 
             previous_stint_id = None
 
             for _, stint_row in stints.iterrows():
-                stint_num = int(stint_row["Stint"].iloc[0] if hasattr(stint_row["Stint"], 'iloc') else stint_row["Stint"])
-                start_lap = int(stint_row[("LapNumber", "min")].iloc[0] if hasattr(stint_row[("LapNumber", "min")], 'iloc') else stint_row[("LapNumber", "min")])
-                end_lap = int(stint_row[("LapNumber", "max")].iloc[0] if hasattr(stint_row[("LapNumber", "max")], 'iloc') else stint_row[("LapNumber", "max")])
-                lap_count = int(stint_row[("LapNumber", "count")].iloc[0] if hasattr(stint_row[("LapNumber", "count")], 'iloc') else stint_row[("LapNumber", "count")])
+                stint_num = int(
+                    stint_row["Stint"].iloc[0]
+                    if hasattr(stint_row["Stint"], "iloc")
+                    else stint_row["Stint"]
+                )
+                start_lap = int(
+                    stint_row[("LapNumber", "min")].iloc[0]
+                    if hasattr(stint_row[("LapNumber", "min")], "iloc")
+                    else stint_row[("LapNumber", "min")]
+                )
+                end_lap = int(
+                    stint_row[("LapNumber", "max")].iloc[0]
+                    if hasattr(stint_row[("LapNumber", "max")], "iloc")
+                    else stint_row[("LapNumber", "max")]
+                )
+                lap_count = int(
+                    stint_row[("LapNumber", "count")].iloc[0]
+                    if hasattr(stint_row[("LapNumber", "count")], "iloc")
+                    else stint_row[("LapNumber", "count")]
+                )
                 compound_val = stint_row[("Compound", "first")]
-                compound = compound_val.iloc[0] if hasattr(compound_val, 'iloc') else compound_val
+                compound = compound_val.iloc[0] if hasattr(compound_val, "iloc") else compound_val
 
                 stint_id = f"{race_id}_{driver_id}_{stint_num}"
 

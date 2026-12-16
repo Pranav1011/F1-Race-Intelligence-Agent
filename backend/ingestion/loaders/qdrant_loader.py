@@ -153,15 +153,15 @@ class QdrantLoader:
         try:
             info = self.client.get_collection(name)
             # Handle different Qdrant API versions
-            vectors_count = getattr(info, 'vectors_count', None)
+            vectors_count = getattr(info, "vectors_count", None)
             if vectors_count is None:
                 # Older API uses points_count
-                vectors_count = getattr(info, 'points_count', 0)
+                vectors_count = getattr(info, "points_count", 0)
             return {
                 "name": name,
                 "vectors_count": vectors_count,
-                "points_count": getattr(info, 'points_count', vectors_count),
-                "status": str(info.status) if hasattr(info, 'status') else "unknown",
+                "points_count": getattr(info, "points_count", vectors_count),
+                "status": str(info.status) if hasattr(info, "status") else "unknown",
             }
         except Exception as e:
             logger.error(f"Failed to get collection info for '{name}': {e}")

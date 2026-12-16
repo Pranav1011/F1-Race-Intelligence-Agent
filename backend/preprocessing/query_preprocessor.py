@@ -10,9 +10,9 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from preprocessing.fuzzy_matcher import FuzzyMatcher, MatchResult
-from preprocessing.query_expander import QueryExpander, ExpandedQuery
-from preprocessing.intent_classifier import IntentClassifier, ClassifiedIntent
+from preprocessing.fuzzy_matcher import FuzzyMatcher
+from preprocessing.intent_classifier import IntentClassifier
+from preprocessing.query_expander import QueryExpander
 
 logger = logging.getLogger(__name__)
 
