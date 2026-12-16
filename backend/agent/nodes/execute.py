@@ -5,13 +5,15 @@ import logging
 import time
 from typing import Any
 
+from agent.nodes.evaluate import is_failed_result, is_usable_result
+from agent.schemas.lookup import Lookup, LookupRound
 from agent.schemas.query import DataPlan, ToolCall
 
 logger = logging.getLogger(__name__)
 
 # Observability imports (optional - graceful degradation)
 try:
-    from observability.sentry_integration import add_breadcrumb, capture_exception, span
+    from observability.sentry_integration import add_breadcrumb
     SENTRY_AVAILABLE = True
 except ImportError:
     SENTRY_AVAILABLE = False
@@ -53,7 +55,16 @@ async def execute_tools(
         )
 
     # Build tool registry
-    tool_registry = _build_tool_registry(timescale_tools, neo4j_tools, vector_tools)
+    started = time.perf_counter()
+    tool_registry = {}
+    sources = {}
+    for source, tools in (
+        ("TimescaleDB", _build_tool_registry(timescale_tools, None, None)),
+        ("Neo4j", _build_tool_registry(None, neo4j_tools, None)),
+        ("Qdrant", _build_tool_registry(None, None, vector_tools)),
+    ):
+        tool_registry.update(tools)
+        sources.update(dict.fromkeys(tools, source))
 
     # Create mapping from tool_id to ToolCall
     tool_map = {tc.id: tc for tc in plan.tool_calls}
@@ -62,6 +73,13 @@ async def execute_tools(
     executed_ids = set()
     execution_times = {}
 
+    async def timed_call(call: ToolCall):
+        begin = time.perf_counter()
+        try:
+            return await _execute_single_tool(call, tool_registry)
+        finally:
+            execution_times[call.id] = round((time.perf_counter() - begin) * 1000)
+
     # Execute each parallel group
     for group_idx, group in enumerate(plan.parallel_groups):
         logger.info(f"Executing parallel group {group_idx + 1}: {group}")
@@ -69,7 +87,7 @@ async def execute_tools(
         # Filter to tools we haven't executed yet
         group_tools = [
             tool_map[tool_id]
-            for tool_id in group
+            for tool_id in dict.fromkeys(group)
             if tool_id in tool_map and tool_id not in executed_ids
         ]
 
@@ -80,7 +98,7 @@ async def execute_tools(
         tasks = []
         task_ids = []
         for tool_call in group_tools:
-            task = _execute_single_tool(tool_call, tool_registry)
+            task = timed_call(tool_call)
             tasks.append(task)
             task_ids.append(tool_call.id)
 
@@ -88,7 +106,7 @@ async def execute_tools(
         group_results = await asyncio.gather(*tasks, return_exceptions=True)
 
         # Store results
-        for tool_id, result in zip(task_ids, group_results):
+        for tool_id, result in zip(task_ids, group_results, strict=True):
             if isinstance(result, Exception):
                 logger.error(f"Tool {tool_id} failed: {result}")
                 results[tool_id] = {"error": str(result)}
@@ -106,9 +124,10 @@ async def execute_tools(
     # Execute any remaining tools not in parallel groups
     for tool_call in plan.tool_calls:
         if tool_call.id not in executed_ids:
+            executed_ids.add(tool_call.id)
             logger.info(f"Executing sequential tool: {tool_call.id}")
             try:
-                result = await _execute_single_tool(tool_call, tool_registry)
+                result = await timed_call(tool_call)
                 results[tool_call.id] = result
             except Exception as e:
                 logger.error(f"Tool {tool_call.id} failed: {e}")
@@ -126,7 +145,23 @@ async def execute_tools(
             data={"successful": successful, "total": len(results)},
         )
 
-    return {"raw_data": results}
+    # Record exactly the executions, before evaluation may restore an earlier result.
+    calls = []
+    for tool_id, result in results.items():
+        name = tool_map[tool_id].tool_name
+        outcome = "failed" if is_failed_result(result) else (
+            "data" if is_usable_result(result) else "empty"
+        )
+        calls.append(Lookup(
+            tool=name if name in sources else "unknown_tool",
+            source=sources.get(name, "Unknown"),
+            outcome=outcome,
+            duration_ms=execution_times[tool_id],
+        ))
+    report = LookupRound(duration_ms=round((time.perf_counter() - started) * 1000), calls=calls)
+    return {"raw_data": results, "lookup_rounds": [
+        *state.get("lookup_rounds", []), report.model_dump()
+    ]}
 
 
 async def _execute_single_tool(tool_call: ToolCall, tool_registry: dict) -> Any:
@@ -222,5 +257,4 @@ def _build_tool_registry(
                 "store_analysis",
             ])
 
-    logger.info(f"Tool registry built with {len(registry)} tools: {list(registry.keys())}")
     return registry

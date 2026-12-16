@@ -76,7 +76,7 @@ export function Header() {
             className="flex items-center justify-center w-9 h-9 rounded-lg bg-f1-red"
             aria-hidden="true"
           >
-            <span className="text-lg">🏎️</span>
+            <svg viewBox="0 0 38 24" width="29" fill="currentColor" aria-hidden="true"><path d="M1 19 12 5h6L7 19zm9 0L21 5h15l-4 5H21l-7 9zm8 0 5-6h8l-5 6z"/></svg>
           </div>
 
           <div className="flex flex-col">
@@ -93,6 +93,7 @@ export function Header() {
       {/* Right side controls */}
       <div className="relative flex items-center gap-3">
         <ConnectionBadge />
+        <a href="/lab.html" className="text-xs text-text-secondary hover:underline">Tool budget</a>
 
         {/* Artifact panel toggle */}
         {currentArtifact && (

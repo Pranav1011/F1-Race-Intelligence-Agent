@@ -6,7 +6,7 @@ Uses hypertables for efficient time-series storage and querying.
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 import asyncpg
 import pandas as pd
@@ -14,6 +14,20 @@ import pandas as pd
 from ingestion.extractors.fastf1_extractor import ExtractedSession
 
 logger = logging.getLogger(__name__)
+
+
+def _str_or_none(val):
+    """Coerce NaN/None to None; otherwise return str. Use for nullable TEXT columns."""
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return None
+    return val if isinstance(val, str) else str(val)
+
+
+def _str_or_default(val, default: str = ""):
+    """Coerce NaN/None to default; otherwise return str. Use for NOT NULL TEXT columns."""
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return default
+    return val if isinstance(val, str) else str(val)
 
 
 class TimescaleLoader:
@@ -272,21 +286,21 @@ class TimescaleLoader:
 
             records.append((
                 session_id,
-                row.get("Driver", ""),
-                str(row.get("DriverNumber", "")),
-                row.get("Team", ""),
+                _str_or_default(row.get("Driver")),
+                _str_or_default(row.get("DriverNumber")),
+                _str_or_default(row.get("Team")),
                 int(row.get("LapNumber", 0)),
                 row.get("LapTimeSeconds"),
                 row.get("Sector1TimeSeconds"),
                 row.get("Sector2TimeSeconds"),
                 row.get("Sector3TimeSeconds"),
-                row.get("Compound"),
+                _str_or_none(row.get("Compound")),
                 int(row["TyreLife"]) if pd.notna(row.get("TyreLife")) else None,
                 int(row["Stint"]) if pd.notna(row.get("Stint")) else None,
                 int(row["Position"]) if pd.notna(row.get("Position")) else None,
-                bool(row.get("IsPersonalBest", False)),
-                bool(row.get("Deleted", False)),
-                row.get("DeletedReason"),
+                bool(row.get("IsPersonalBest", False)) if pd.notna(row.get("IsPersonalBest")) else False,
+                bool(row.get("Deleted", False)) if pd.notna(row.get("Deleted")) else False,
+                _str_or_none(row.get("DeletedReason")),
                 lap_start_time,
             ))
 
@@ -317,13 +331,13 @@ class TimescaleLoader:
         for _, row in results.iterrows():
             records.append((
                 session_id,
-                row.get("Abbreviation", ""),
-                str(row.get("DriverNumber", "")),
-                row.get("FullName", ""),
-                row.get("TeamName", ""),
+                _str_or_default(row.get("Abbreviation")),
+                _str_or_default(row.get("DriverNumber")),
+                _str_or_default(row.get("FullName")),
+                _str_or_default(row.get("TeamName")),
                 int(row["Position"]) if pd.notna(row.get("Position")) else None,
                 int(row["GridPosition"]) if pd.notna(row.get("GridPosition")) else None,
-                row.get("Status", ""),
+                _str_or_default(row.get("Status")),
                 float(row["Points"]) if pd.notna(row.get("Points")) else 0,
                 row.get("TimeSeconds"),
                 row.get("Q1Seconds"),
@@ -375,6 +389,15 @@ class TimescaleLoader:
                     time_val = row.get("SessionTime")
                 if pd.isna(time_val):
                     continue
+
+                # Normalize to tz-aware UTC pydatetime for asyncpg (TIMESTAMPTZ column)
+                if isinstance(time_val, pd.Timedelta):
+                    time_val = datetime(2000, 1, 1, tzinfo=timezone.utc) + time_val
+                else:
+                    if hasattr(time_val, "tz") and time_val.tz is None:
+                        time_val = time_val.tz_localize("UTC")
+                    if hasattr(time_val, "to_pydatetime"):
+                        time_val = time_val.to_pydatetime()
 
                 records.append((
                     time_val,

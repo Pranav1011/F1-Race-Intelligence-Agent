@@ -615,12 +615,18 @@ async def get_session_results(
         driver_id: Filter by driver
 
     Returns:
-        Results with positions, points, status
+        Results with positions, points, status, and timing. Each row includes:
+        - total_race_time_seconds: winner's total race time (NULL for non-winners)
+        - gap_to_leader_seconds: 0.0 for P1, seconds behind winner for finishers,
+          NULL for DNF / retired / lapped cars.
+        Use `gap_to_leader_seconds` when rendering a "Gap to Leader" column.
     """
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
     try:
+        # FastF1 stores total race time for P1 in `time_seconds`, and gap-to-leader for
+        # everyone else. Surface that as two explicit fields so the LLM uses the right one.
         query = """
             SELECT
                 r.session_id,
@@ -631,6 +637,10 @@ async def get_session_results(
                 r.grid_position,
                 r.status,
                 r.points,
+                CASE WHEN r.position = 1 THEN r.time_seconds ELSE NULL END
+                    AS total_race_time_seconds,
+                CASE WHEN r.position = 1 THEN 0.0 ELSE r.time_seconds END
+                    AS gap_to_leader_seconds,
                 s.event_name,
                 s.year
             FROM results r
@@ -3084,7 +3094,7 @@ async def get_track_specialist(
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
-    event = normalize_event_name(event_name)
+    event = normalize_race_name(event_name)
 
     try:
         query = """
@@ -3658,7 +3668,7 @@ async def get_race_dominance(
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         # Query for race results with gaps
@@ -3798,7 +3808,7 @@ async def get_compound_performance(
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
     driver = normalize_driver_id(driver_id) if driver_id else None
 
     try:
@@ -4155,7 +4165,7 @@ async def get_constructor_evolution(
     if not _pool:
         return {"error": "Database connection not initialized"}
 
-    teams = [normalize_team_name(t) for t in team_names] if team_names else None
+    teams = [" ".join(t.split()).lower() for t in team_names] if team_names else None
 
     try:
         query = """
@@ -4185,7 +4195,7 @@ async def get_constructor_evolution(
                 SELECT rp.*
                 FROM race_points rp
                 WHERE ($2::text[] IS NULL AND rp.team IN (SELECT team FROM top_teams))
-                   OR (rp.team = ANY($2::text[]))
+                   OR (LOWER(rp.team) = ANY($2::text[]))
             )
             SELECT *
             FROM filtered_points
@@ -4709,7 +4719,7 @@ async def get_gap_to_leader(
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
     driver = normalize_driver_id(driver_id) if driver_id else None
 
     try:
@@ -4816,7 +4826,7 @@ async def get_strategy_effectiveness(
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         query = """
@@ -5448,7 +5458,7 @@ async def get_team_lockouts(
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
-    team_filter = normalize_team_name(team) if team else None
+    team_filter = " ".join(team.split()) if team else None
 
     try:
         query = """
@@ -5535,7 +5545,7 @@ async def get_undercut_success(
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         # Look for position changes around stint transitions
@@ -6434,7 +6444,7 @@ async def get_average_race_position(
     if not _pool:
         return [{"error": "Database connection not initialized"}]
 
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
     driver = normalize_driver_id(driver_id) if driver_id else None
 
     try:
@@ -6650,7 +6660,7 @@ async def get_drs_effectiveness(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         # Analyze position changes lap-by-lap as DRS effectiveness proxy
@@ -6740,7 +6750,7 @@ async def get_tire_warmup_specialist(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         query = """
@@ -6841,7 +6851,7 @@ async def get_qualifying_improvement(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         query = """
@@ -6940,7 +6950,7 @@ async def get_theoretical_best_lap(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name)
+    event = normalize_race_name(event_name)
 
     try:
         query = """
@@ -7041,7 +7051,7 @@ async def get_race_pace_degradation(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name)
+    event = normalize_race_name(event_name)
 
     try:
         query = """
@@ -7526,7 +7536,7 @@ async def get_pit_exit_performance(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         query = """
@@ -7717,7 +7727,7 @@ async def get_traffic_management(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         # Compare pace in top 5 vs rest of the field
@@ -7811,7 +7821,7 @@ async def get_fuel_adjusted_pace(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name)
+    event = normalize_race_name(event_name)
 
     try:
         query = """
@@ -7903,7 +7913,7 @@ async def get_tire_cliff_analysis(
         return [{"error": "Database connection not initialized"}]
 
     driver = normalize_driver_id(driver_id) if driver_id else None
-    event = normalize_event_name(event_name) if event_name else None
+    event = normalize_race_name(event_name) if event_name else None
 
     try:
         query = """

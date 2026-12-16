@@ -35,6 +35,7 @@ class EnhancedAgentState(TypedDict):
     data_plan: dict  # Serialized DataPlan schema
 
     # EXECUTE node output
+    lookup_rounds: list[dict]  # Per-attempt measurements for this turn only
     raw_data: dict  # Tool results keyed by tool_id
 
     # PROCESS node output
@@ -83,6 +84,7 @@ def create_initial_state(
         query_understanding={},
         data_plan={},
         raw_data={},
+        lookup_rounds=[],
         processed_analysis={},
         evaluation={},
         evaluation_feedback="",
@@ -111,6 +113,7 @@ PER_TURN_FIELDS: tuple[str, ...] = (
     "query_understanding",
     "data_plan",
     "raw_data",
+    "lookup_rounds",
     "processed_analysis",
     "evaluation",
     "evaluation_feedback",

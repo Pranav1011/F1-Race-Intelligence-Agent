@@ -333,13 +333,16 @@ def _extract_lap_times_for_viz(state: dict) -> dict[str, list[dict]]:
 
         # Handle standard lap times data
         if "laps" in tool_lower or "lap_times" in tool_lower:
-            # Extract driver code from tool_id
+            # Scan from right so function-name prefixes like 'lap' don't shadow the driver code
+            _NON_DRIVER_TOKENS = {"LAP", "LAPS", "H2H", "MAX", "MAP", "SET", "GET", "TOP", "NEW", "OLD", "RAW", "ALL", "AVG", "MIN", "FOR", "VIA", "KEY", "RUN"}
             parts = tool_id.split("_")
             driver = None
-            for part in parts:
-                if len(part) == 3 and part.isupper():
-                    driver = part
-                    break
+            for part in reversed(parts):
+                if len(part) == 3 and part.isalpha():
+                    cand = part.upper()
+                    if cand not in _NON_DRIVER_TOKENS:
+                        driver = cand
+                        break
 
             if driver and isinstance(result, list):
                 lap_times[driver] = result

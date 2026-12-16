@@ -11,9 +11,10 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from agent import F1Agent, get_agent
+from agent.schemas.lookup import LookupRound
 from agent.llm import DEFAULT_OLLAMA_BASE_URL, DEFAULT_OLLAMA_MODEL
 from preprocessing import (
     QueryPreprocessor,
@@ -81,7 +82,8 @@ class ChatResponse(BaseModel):
     response_type: str = "text"
     confidence: float = 0.0
     error: str | None = None
-    visualizations: list[dict] = []
+    visualizations: list[dict] = Field(default_factory=list)
+    lookup_rounds: list[LookupRound] = Field(default_factory=list)
 
 
 @router.post("/", response_model=ChatResponse)
@@ -134,6 +136,7 @@ async def chat(message: ChatMessage):
             confidence=result.get("confidence", 0.0),
             error=result.get("error"),
             visualizations=visualizations,
+            lookup_rounds=result.get("lookup_rounds", []),
         )
 
     except Exception as e:
@@ -288,6 +291,7 @@ async def websocket_chat(websocket: WebSocket):
                     query_type=str(result.get("query_type", "unknown")),
                     response_type=str(result.get("response_type", "text")),
                     confidence=result.get("confidence", 0.0),
+                    lookup_rounds=result.get("lookup_rounds", []),
                 )
 
                 # Send visualization if available

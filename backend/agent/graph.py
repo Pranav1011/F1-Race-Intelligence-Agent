@@ -669,6 +669,7 @@ class F1Agent:
                 "validation_issues": validation.get("issues", []) if validation else [],
                 "iterations": result.get("iteration_count", 0),
                 "session_id": session_id,
+                "lookup_rounds": state.get("lookup_rounds", []),
                 "error": result.get("error"),
             }
 
@@ -689,6 +690,7 @@ class F1Agent:
                 "confidence": 0.0,
                 "iterations": 0,
                 "session_id": session_id,
+                "lookup_rounds": state.get("lookup_rounds", []),
                 "error": error,
             }
 

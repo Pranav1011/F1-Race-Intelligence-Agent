@@ -218,12 +218,22 @@ async def process_data(state: dict) -> dict[str, Any]:
     return {"processed_analysis": processed.model_dump()}
 
 
+_NON_DRIVER_TOKENS = {"LAP", "LAPS", "H2H", "MAP", "MAX", "SET", "GET", "TOP", "NEW", "OLD", "RAW", "ALL", "AVG", "MIN", "FOR", "VIA", "KEY", "RUN"}
+
+
 def _extract_driver_from_tool_id(tool_id: str) -> str | None:
-    """Extract driver code from tool ID like 'laps_VER' or 'lap_times_NOR'."""
+    """Extract driver code from tool ID like 'laps_VER', 'lap_times_nor', 'h2h_ver_nor'.
+
+    Scans from the right so function-name prefixes ('lap') don't win over driver codes.
+    Executor normalizes tool IDs to lowercase, so we uppercase and filter out known
+    non-driver three-letter tokens.
+    """
     parts = tool_id.split("_")
-    for part in parts:
-        if len(part) == 3 and part.isupper():
-            return part
+    for part in reversed(parts):
+        if len(part) == 3 and part.isalpha():
+            upper = part.upper()
+            if upper not in _NON_DRIVER_TOKENS:
+                return upper
     return None
 
 

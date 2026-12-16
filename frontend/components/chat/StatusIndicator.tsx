@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 
 interface StatusIndicatorProps {
   message: string | null
@@ -44,6 +44,7 @@ const RadioWave = () => (
 )
 
 export function StatusIndicator({ message, isActive }: StatusIndicatorProps) {
+  const reduceMotion = useReducedMotion()
   const [displayMessage, setDisplayMessage] = useState(message)
   const [key, setKey] = useState(0)
 
@@ -70,12 +71,21 @@ export function StatusIndicator({ message, isActive }: StatusIndicatorProps) {
   }, [message, displayMessage])
 
   if (!isActive || !message) return null
+  if (reduceMotion) {
+    return (
+      <p role="status" className="mb-4 rounded-xl border border-white/10 bg-surface p-4 text-sm text-text-primary">
+        <span className="mr-2 font-mono text-accent-emerald">PITWALL RADIO</span>
+        {message}
+      </p>
+    )
+  }
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
+      role="status"
       className="flex justify-start mb-4"
     >
       <div className="relative">

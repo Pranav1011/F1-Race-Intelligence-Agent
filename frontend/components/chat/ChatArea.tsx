@@ -6,6 +6,8 @@ import { Message, QueryInterpretation as QueryInterpretationType } from '@/types
 import { MessageBubble } from './MessageBubble'
 import { MessageInput } from './MessageInput'
 import { StatusIndicator } from './StatusIndicator'
+import { LapPreview } from './LapPreview'
+import { RacePicker } from './RacePicker'
 import { SuggestedPrompts } from './SuggestedPrompts'
 import { QueryInterpretation } from './QueryInterpretation'
 
@@ -30,27 +32,18 @@ function EmptyState({
   disabled: boolean
 }) {
   return (
-    <div className="flex min-h-full flex-col justify-center px-4 py-10 sm:px-6">
+    <div className="flex min-h-full flex-col justify-center px-4 py-6 sm:px-6">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto w-full max-w-2xl"
+        className="mx-auto w-full max-w-4xl"
       >
-        <p className="mb-3 font-mono text-xs uppercase tracking-[0.18em] text-f1-redLight">
-          Pit wall · 2018–2024
-        </p>
-        <h2 className="text-3xl font-semibold tracking-tight text-text-primary sm:text-4xl">
-          Ask about any race.
-        </h2>
-        <p className="mt-3 max-w-xl leading-relaxed text-text-secondary">
-          Lap times, tyre strategy, pit stops and results. Answers are built from the race data
-          you have ingested, and say so when that data is missing. Charts open beside the chat
-          when there is something to plot.
-        </p>
+        <LapPreview />
+        <RacePicker onSelect={onSelect} disabled={disabled} />
 
-        <h3 className="mb-2 mt-8 text-xs font-medium uppercase tracking-wider text-text-muted">
-          Try one
+        <h3 className="mb-2 mt-5 text-xs font-medium uppercase tracking-wider text-text-muted">
+          Example questions
         </h3>
         <SuggestedPrompts onSelect={onSelect} disabled={disabled} />
       </motion.div>
@@ -71,12 +64,21 @@ export function ChatArea({
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
-  // Auto-scroll to bottom when new messages arrive
+  // Follow new tokens until the reader moves away from the latest answer.
+  const follow = useRef(true)
+  const lastQuestion = useRef<string>()
+  const latestQuestion = useMemo(() => messages.slice().reverse().find(m => m.role === 'user')?.id, [messages])
   useEffect(() => {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
+    const changed = lastQuestion.current !== latestQuestion
+    lastQuestion.current = latestQuestion
+    if (changed) follow.current = true
+    if (follow.current) {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: changed && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
+        block: 'end'
+      })
     }
-  }, [messages, isStreaming, statusMessage])
+  }, [latestQuestion, messages, isStreaming, statusMessage])
 
   const isEmpty = messages.length === 0
 
@@ -93,12 +95,16 @@ export function ChatArea({
       {/* Messages area */}
       <div
         ref={scrollContainerRef}
+        onScroll={e => {
+          const el = e.currentTarget
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90
+        }}
         className="flex-1 overflow-y-auto scrollbar-thin relative z-10"
       >
         {isEmpty ? (
           <EmptyState onSelect={onSendMessage} disabled={inputDisabled} />
         ) : (
-          <div className="max-w-4xl mx-auto p-4 md:p-6">
+          <div className="max-w-4xl mx-auto p-4 sm:px-14 md:py-6">
             <AnimatePresence mode="popLayout">
               {messages.map((msg, idx) => (
                 <motion.div

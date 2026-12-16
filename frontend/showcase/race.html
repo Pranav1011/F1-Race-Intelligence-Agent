@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>F1 RIA · Race intelligence</title>
+<meta name="description" content="Explore two GP circuits and see how race questions map to data tools and context budgets.">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#17131d;color:#fcf2e8;font:17px/1.55 'Helvetica Neue',sans-serif}
+main,header,footer{width:min(90%,1240px);margin:auto}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding:24px 0;border-bottom:1px solid #58485c}a{color:inherit;text-underline-offset:5px}
+b,small,output{font-variant-numeric:tabular-nums}small{color:#f5bcd0;letter-spacing:.05em}h1,h2,p{margin:0}
+h1{font-size:clamp(56px,7vw,110px);line-height:.95;letter-spacing:-.065em;font-style:italic}
+h1 span{color:#ffbe58}h2{font-size:clamp(32px,4vw,60px);line-height:1.03;letter-spacing:-.05em}
+p{max-width:54ch;margin:18px 0;color:#d1c2d3}
+section{padding:clamp(42px,7vw,96px) 0;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:6%;align-items:center;border-bottom:1px solid #58485c}
+button,input,select{font:inherit;cursor:pointer;accent-color:#ffbe58}
+button,select,input[type=search]{border:1px solid #89788c;color:inherit;background:#211828;padding:10px 16px}
+input[type=search]{cursor:text}input,select{width:100%;margin:8px 0}button[aria-pressed=true]{background:#ffbe58;border-color:#ffbe58;color:#211320}
+:focus-visible{outline:3px solid #ffcf83;outline-offset:4px}svg{display:block;width:100%}
+#route{display:grid;gap:8px;max-height:340px;overflow:auto;overflow-wrap:anywhere}
+#route article{padding:12px 16px;background:#2b2031;border-left:3px solid #efabc2}#route code{display:block;color:#ffbe58}
+.track{height:12px;background:#42384b;margin:10px 0 20px}.track div{height:100%;background:#efabc2;transition:width .3s}#after{background:#ffbe58}
+#speed{font-size:clamp(24px,3.4vw,44px);letter-spacing:-.04em}footer{padding:40px 0;color:#d1c2d3}
+@media(max-width:820px){section{grid-template-columns:100%;gap:24px}header{font-size:15px}#route{max-height:280px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<header><b>F1 RIA</b><nav><a href="#lap">Circuit</a><a href="#tools">Tools</a><a href="#budget">Tokens</a></nav></header>
+<main>
+<section id="lap">
+<div><small>01 / CIRCUIT REPLAY</small><h1>Race<br><span>intelligence</span></h1>
+<p>Scrub through a lap, then follow a race question to the tool that can answer it.</p>
+<div class="row" id="tracks" role="group" aria-label="Circuit"></div>
+<p>Real circuit outlines. Speeds are illustrative and never enter the agent’s answers.</p></div>
+<div><svg viewBox="0 0 390 224" role="img" aria-label="Circuit outline with lap progress">
+<defs><pattern id="grid" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".65" fill="#625366"/></pattern></defs>
+<rect width="390" height="224" fill="url(#grid)"/>
+<g fill="none" stroke-linejoin="round"><path id="road" stroke="#493846" stroke-width="10"/><path id="line" stroke="#ecbdd1" stroke-width="2"/>
+<path id="progress" pathLength="1" stroke="#ffbe58" stroke-width="4"/><path id="dot" pathLength="1" stroke="#fff9ea" stroke-width="9" stroke-linecap="round" stroke-dasharray=".0001 1"/></g></svg>
+<svg viewBox="0 0 600 62" aria-label="Simulated speed by distance" role="img"><polyline id="curve" stroke="#efabc2" fill="none" stroke-width="2"/><path id="needle" stroke="#ffbe58" stroke-width="3"/></svg>
+<input id="distance" type="range" min="0" value="1400" aria-label="Distance in metres"><div class="row"><output id="speed"></output><span id="metres"></span><button id="play">Play lap</button></div></div>
+</section>
+<section id="tools"><div><small>02 / TOOL CATALOGUE</small><h2>Which tool would you call?</h2>
+<p>Search five dispatcher groups by metric. This offline lookup matches keywords. It doesn’t query race results or call a model.</p>
+<label>Race question<input type="search" id="question" value="Compare lap times" maxlength="150"></label>
+<div class="row"><button>Pit stops</button><button>Driver vs field</button><button>Simulate pit strategy</button></div>
+</div><div><p id="matches" role="status"></p><div id="route" tabindex="0" aria-label="Matching tools"></div></div></section>
+<section id="budget"><div><small>03 / RECORDED BENCHMARK</small><h2>Room for evidence</h2>
+<p>Tool definitions compete with the conversation for context. Reserve 2,048 tokens for an answer and compare the space left for data and instructions.</p>
+<label>Context window<select id="context"><option>8192</option><option selected>16384</option><option>32768</option><option>65536</option></select></label></div>
+<div><div id="meters" role="status"></div><p>TimescaleDB tools only. The original and consolidated schemas were counted with tiktoken for GPT-4o. Fewer tokens alone cannot establish answer quality.</p></div></section>
+</main><footer>F1 RIA · Circuit geometry by Tomislav Bacinger · <a href="https://github.com/Pranav1011/F1-Race-Intelligence-Agent">Source code ↗</a></footer>
+<script>
+const {tracks,routes,budget}={"tracks": {"Monza": {"path": "M250.38,200.93 181.48,201.1 152.57,200.96 151.38,200.78 150.63,200.02 150.39,199.02 150.44,197.75 150.42,196.56 150.24,195.48 149.59,194.79 148.7,194.28 147.94,194.19 147.11,194.27 131.83,199.75 127.63,200.71 123.8,201.27 119.59,201.34 99.06,201.58 95.68,201.28 92.51,200.82 89.08,200.01 85.35,198.86 81.69,197.48 77.54,195.33 74.07,193.05 70.08,189.91 66.49,186.45 63.12,182.53 60.14,178.28 57.18,173.44 54.98,168.52 52.92,163.08 51.27,156.86 50.12,150.45 45.75,125.46 41.21,94.79 40.89,92.97 40.29,92.06 39.39,91.33 35.7,90.63 34.66,90.27 33.93,89.59 33.41,88.38 32.28,84.26 30.89,79.8 28.23,73.52 16.01,45.52 15.21,43.08 15,40.72 15.23,38.42 15.74,36.75 16.53,35.12 17.41,33.57 19.25,31.55 20.74,30.39 22.61,29.49 24.74,28.92 38.34,26.49 61.54,22.08 63.64,21.97 65.02,22.23 66.24,22.71 67.16,23.59 68.48,25.25 80.33,43.22 90.27,57.81 96.37,66.9 99.45,71.29 103.58,76.18 106.76,79.67 109.88,82.65 125.73,98.13 137.55,109.07 161.8,132.26 176.43,146.21 178.7,148.09 180.1,148.78 181.44,148.81 183.04,148.67 186.5,147.84 188.41,147.53 191.17,147.28 192.7,147.38 194.67,147.8 196.99,148.49 199.39,149.75 201.91,151.53 204.02,153.63 205.6,155.34 206.78,156.2 208.34,156.8 211.16,157.23 223.92,157.67 237.52,158.1 359.3,160.02 363.69,160.16 365.75,160.49 367.92,161.34 369.72,162.59 371.37,164.07 373.06,166.21 374.2,168.63 374.96,171.45 375,173.89 374.7,176.2 373.92,178.93 372.98,181.6 371.81,183.63 370.26,186.07 367.72,188.88 365.37,190.86 362.83,192.63 359.77,194.23 356.37,195.78 352.85,197.05 349.8,197.77 345.17,198.68 340.49,199.17 336.07,199.63 327.31,200.62 319.63,201.44 311.26,202.03 300.24,202.03 265.31,201.46Z", "start": "translate(250.38 200.93) rotate(179.86)", "speeds": [[0, 287], [450, 333], [610, 90], [650, 84], [940, 213], [1400, 286], [1670, 308], [1835, 116], [1880, 124], [2140, 223], [2250, 177], [2470, 231], [2570, 164], [2960, 269], [3480, 324], [3650, 181], [3760, 208], [3870, 232], [4600, 330], [4840, 183], [4920, 191], [5130, 234], [5480, 270], [5793, 287]]}, "Suzuka": {"path": "M322.43,118.55 344.63,145.28 370.61,177.12 372.99,180.49 374.31,184 375,187.16 374.95,190.26 374.56,192.65 371.53,202.02 370.09,204.47 368,206.32 366.24,207.32 363.07,208.1 360.19,208 357.03,206.94 354.08,204.61 351.08,200.08 335.76,176.55 332.86,174.08 330.36,173.28 326.6,172.63 318.67,172.57 314.69,171.43 311.87,169.45 309.75,166.86 308.74,164.33 305.17,150.77 303.68,147.31 301.31,144.33 298.54,142.31 295.06,140.67 291.49,140 282.28,139.86 278.02,139.04 275.11,137.65 272.1,135.33 269.88,132.08 268.53,128.78 267.91,125.65 267.94,122.67 268.51,120.14 273.03,107.78 273.72,105.27 273.84,101.96 273.35,99.78 272.16,96.61 270.39,93.92 266.99,91.51 262.85,89.27 257.94,86.8 253.62,85.06 250.41,84.16 245.88,83.41 240.76,83.33 236.72,83.49 233.35,84.39 230.62,85.55 226.37,87.37 221.9,89.88 216.76,94.08 212.74,98.35 195.84,118.84 194.97,120.02 192.27,120.65 167.58,122.88 165.99,122.67 164.3,121.53 163.61,119.59 163.31,117.96 159.56,102.53 154.55,73.55 153.6,68.23 153.36,65.53 153.63,62.76 154.17,59.88 155.31,56.9 156.59,53.94 160.58,44.8 161,43.39 160.7,42.1 159.94,40.92 158.65,40.04 157.16,39.57 155.72,39.68 154.08,40.78 152.73,42.74 146.91,52.78 142.19,60.35 139.11,64.84 136.56,67.8 134.37,69.67 130.6,72.65 126.63,74.78 122.48,76.02 115.24,77.08 108.39,77.37 103.23,76.98 97.09,75.63 90.35,73.74 82.82,70.92 78.06,68.72 73.89,66.21 70.04,63.33 65.97,59.67 61.76,55.02 58.98,50.96 56.49,46.51 50.32,30.1 47.02,22.92 45.35,20.04 43.07,17.92 40.09,16.57 36.52,15.9 32.25,16 28.3,16.57 24.43,17.43 20.66,18.98 17.58,21.33 15.72,24.31 15,27.23 15.22,30.9 16.06,33.63 17.28,36.39 19.37,38.7 23.51,42.57 28.68,46.88 33.74,51.31 40.16,56.16 47.49,61.16 55,65.86 63.39,69.86 70.89,73.69 78.6,76.63 91.11,80.96 104.87,86.33 121.54,92.16 138.07,97.39 149.51,101.35 164.3,107 167.68,107.86 171.05,107.96 174.62,107.29 178.08,106.33 184.33,103.92 190.08,101.04 194.9,98.06 199.89,94.18 209.22,85.45 222,73.53 225.55,70.59 228.08,68.82 230.39,67.29 232.03,66.31 232.92,66.23 234.09,66.72 236.97,69.29 239.05,71.02 240.74,71.51 242.33,71.21 244.21,69.96 247.29,67.16 250.76,64.67 254.63,63.04 259.35,62.63 263.75,62.88 268.41,63.84 273.07,65.65 277.02,67.55 281.98,70.92 286.43,75.06 291,80.16Z", "start": "translate(322.43 118.55) rotate(50.29)", "speeds": [[0, 296], [340, 319], [500, 237], [610, 153], [810, 211], [885, 185], [975, 195], [1060, 169], [1200, 186], [1360, 161], [1540, 194], [1740, 228], [1960, 276], [2070, 213], [2160, 228], [2230, 142], [2520, 242], [2580, 248], [2690, 76], [2990, 206], [3280, 251], [3440, 275], [3550, 199], [3660, 211], [3750, 167], [4000, 229], [4400, 298], [4700, 315], [4840, 288], [5050, 306], [5170, 96], [5220, 104], [5360, 182], [5580, 250], [5807, 296]]}}, "routes": {"get_lap_times": "race_analysis", "get_pit_stops": "race_analysis", "get_driver_stint_summary": "race_analysis", "compare_driver_pace": "race_analysis", "get_tire_degradation": "race_analysis", "get_weather_conditions": "race_analysis", "get_session_results": "race_analysis", "get_stint_analysis": "race_analysis", "get_race_summary": "race_analysis", "get_sector_performance": "race_analysis", "get_overtaking_analysis": "race_analysis", "get_compound_performance": "race_analysis", "get_race_dominance": "race_analysis", "get_gap_to_leader": "race_analysis", "get_strategy_effectiveness": "race_analysis", "get_undercut_success": "race_analysis", "get_drs_effectiveness": "race_analysis", "get_tire_warmup_specialist": "race_analysis", "get_qualifying_improvement": "race_analysis", "get_theoretical_best_lap": "race_analysis", "get_race_pace_degradation": "race_analysis", "get_pit_exit_performance": "race_analysis", "get_traffic_management": "race_analysis", "get_fuel_adjusted_pace": "race_analysis", "get_tire_cliff_analysis": "race_analysis", "get_average_race_position": "race_analysis", "get_track_specialist": "race_analysis", "get_team_lockouts": "race_analysis", "get_driver_season_summary": "driver_stat", "get_qualifying_race_delta": "driver_stat", "get_consistency_ranking": "driver_stat", "get_wet_weather_performance": "driver_stat", "get_lap1_performance": "driver_stat", "get_fastest_lap_stats": "driver_stat", "get_points_finish_rate": "driver_stat", "get_career_stats": "driver_stat", "get_qualifying_stats": "driver_stat", "get_podium_stats": "driver_stat", "get_sprint_performance": "driver_stat", "get_winning_streaks": "driver_stat", "get_home_race_performance": "driver_stat", "get_comeback_drives": "driver_stat", "get_grid_penalty_impact": "driver_stat", "get_finishing_streaks": "driver_stat", "get_safety_car_impact": "driver_stat", "get_tire_life_masters": "driver_stat", "get_points_per_start": "driver_stat", "get_clean_weekend_rate": "driver_stat", "get_pole_to_win_conversion": "driver_stat", "get_circuit_type_performance": "driver_stat", "get_q3_shootout_performance": "driver_stat", "get_race_pace_vs_quali_pace": "driver_stat", "get_position_battle_stats": "driver_stat", "get_points_trajectory": "driver_stat", "get_red_flag_restart_performance": "driver_stat", "get_season_phase_performance": "driver_stat", "get_back_to_back_performance": "driver_stat", "get_championship_pressure_performance": "driver_stat", "get_defensive_driving_stats": "driver_stat", "get_reliability_stats": "driver_stat", "get_final_lap_heroics": "driver_stat", "get_grid_position_advantage": "driver_stat", "get_performance_trend": "driver_stat", "get_championship_momentum": "driver_stat", "get_season_standings": "standings", "get_season_pace_ranking": "standings", "get_championship_evolution": "standings", "get_constructor_evolution": "standings", "get_rookie_comparison": "standings", "get_head_to_head": "compare", "compare_teams": "compare", "get_driver_vs_field": "compare", "get_teammate_battle": "compare", "get_head_to_head_career": "compare", "simulate_pit_strategy": "whatif", "find_similar_race_scenarios": "whatif"}, "budget": {"scope": "TimescaleDB tool surface (the 79 that dominate the tax)", "method": "langchain convert_to_openai_tool + tiktoken(gpt-4o)", "before": {"tools": 79, "schema_tokens": 13487}, "after": {"tools": 8, "schema_tokens": 2014}, "tools_reduction_pct": 89.9, "token_reduction_pct": 85.1}};
+const $=id=>document.getElementById(id);
+const distance=$('distance');
+let samples, frame, last;
+function draw(){
+  const d=Number(distance.value), fraction=d/Number(distance.max);
+  const i=Math.max(1,samples.findIndex(([x])=>x>=d));
+  const [x,a]=samples[i-1], [y,b]=samples[i];
+  const speed=a+(b-a)*(d-x)/(y-x);
+  $('speed').textContent=Math.round(speed)+' km/h';
+  $('metres').textContent=d+' / '+distance.max+' m';
+  $('progress').setAttribute('stroke-dasharray',fraction+' 1');
+  $('dot').setAttribute('stroke-dashoffset',String(-(fraction%1)));
+  $('needle').setAttribute('d','M'+fraction*600+' 0v62');
+  return speed;
+}
+function pause(){
+  if(frame)cancelAnimationFrame(frame);
+  frame=last=0;
+  $('play').textContent='Play lap';
+}
+function tick(now){
+  const step=last?Math.min(100,now-last):0;
+  last=now;
+  distance.value=String(Number(distance.value)+Math.round(draw()*step/3600*6));
+  draw();
+  if(distance.value===distance.max)pause();
+  else frame=requestAnimationFrame(tick);
+}
+$('play').onclick=()=>{
+  if(frame)return pause();
+  if(distance.value===distance.max)distance.value=0;
+  $('play').textContent='Pause';
+  frame=requestAnimationFrame(tick);
+};
+document.addEventListener('visibilitychange',pause);
+distance.oninput=()=>{pause();draw()};
+for(const [name,track] of Object.entries(tracks)){
+  const b=document.createElement('button');
+  b.textContent=name;
+  $('tracks').append(b);
+  b.onclick=()=>{
+    pause();
+    for(const other of $('tracks').children)other.setAttribute('aria-pressed',String(other===b));
+    samples=track.speeds;
+    distance.max=samples.at(-1)[0];
+    distance.value=1400;
+    for(const id of ['road','line','progress','dot'])$(id).setAttribute('d',track.path);
+    $('curve').setAttribute('points',samples.map(([d,v])=>d*600/distance.max+','+(60-v*.16)).join(' '));
+    draw();
+  };
+}
+$('tracks').firstElementChild.click();
+function search(){
+  const terms=new Set(($('question').value.toLowerCase().replace(/tyre/g,'tire').match(/[a-z0-9]+/g)||[])
+    .filter(t=>!['the','at','for','of','a','and','get','compare'].includes(t)));
+  const found=Object.entries(routes).map(([metric,group])=>{
+    const parts=metric.split('_');
+    return {metric,group,score:[...terms].filter(t=>parts.includes(t)).length};
+  }).filter(r=>r.score).sort((a,b)=>b.score-a.score || a.metric.localeCompare(b.metric));
+  $('matches').textContent=found.length?found.length+' matching metrics, strongest overlap first':'No match. Try “pit stops” or “lap times”.';
+  $('route').replaceChildren(...found.map(({metric,group})=>{
+    const row=document.createElement('article'), code=document.createElement('code');
+    code.textContent=group;
+    row.append(metric,code);return row;
+  }));
+  $('route').scrollTop=0;
+}
+$('question').oninput=search;
+for(const b of document.querySelectorAll('#tools button'))b.onclick=()=>{$('question').value=b.textContent;search()};
+function measure(){
+  const n=Number($('context').value)-2048;
+  $('meters').replaceChildren();
+  for(const key of ['before','after']){
+    const {tools,schema_tokens:cost}=budget[key], free=n-cost;
+    const bar=document.createElement('div'),fill=document.createElement('div');
+    bar.className='track';fill.id=key;fill.style.width=Math.min(100,100*cost/n)+'%';bar.append(fill);
+    $('meters').append(tools+' tools · '+cost.toLocaleString('en-US')+' schema tokens',bar,
+      Math.abs(free).toLocaleString('en-US')+(free<0?' tokens over budget':' tokens free'),document.createElement('hr'));
+  }
+}
+$('context').onchange=measure;
+search();measure();
+</script>
+</html>
+
+<!--Monza and Suzuka circuit coordinates from https://github.com/bacinger/f1-circuits
+circuits/it-1922.geojson and circuits/jp-1962.geojson, projected and rotated for display.
+
+Copyright (c) 2019-2025 Tomislav Bacinger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->

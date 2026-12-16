@@ -135,6 +135,7 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
               if (onMetadata) {
                 onMetadata({
                   queryType: data.query_type,
+                  lookupRounds: data.lookup_rounds,
                   responseType: data.response_type,
                   confidence: data.confidence,
                 })

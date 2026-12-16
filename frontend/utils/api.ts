@@ -4,6 +4,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 export const API_ENDPOINTS = {
   chat: `${API_BASE_URL}/api/v1/chat/`,
   chatWs: `${API_BASE_URL.replace('http', 'ws')}/api/v1/chat/ws`,
+  races: `${API_BASE_URL}/api/v1/data/races`,
   health: `${API_BASE_URL}/api/v1/health`,
 }
 

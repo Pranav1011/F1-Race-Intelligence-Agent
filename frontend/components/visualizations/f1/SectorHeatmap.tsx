@@ -177,7 +177,7 @@ function SectorHeatmapChart({
         tooltipTop: point.y - 10,
       })
     },
-    [getSectorValue, sectorStats.best, showTooltip]
+    [getSectorValue, sectorStats, showTooltip]
   )
 
   return (

@@ -9,27 +9,27 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Core palette - Modern dark theme with better contrast
+        // Core palette - Dictionary of Color Combinations, 338 (p. 247)
         background: {
-          primary: "#0A0A0F",      // Deep navy-black
-          secondary: "#12121A",    // Slightly lighter
-          tertiary: "#1A1A24",     // Card backgrounds
-          elevated: "#22222E",     // Elevated surfaces
+          primary: "#120F15",      // Lavender shadow
+          secondary: "#1B161F",    // Slightly lighter
+          tertiary: "#241D29",     // Card backgrounds
+          elevated: "#302836",     // Elevated surfaces
         },
 
         // Surface colors for cards and panels
         surface: {
-          DEFAULT: "#16161E",
-          hover: "#1E1E28",
-          active: "#262630",
+          DEFAULT: "#28202D",
+          hover: "#342939",
+          active: "#433249",
           border: "rgba(255, 255, 255, 0.08)",
         },
 
         // F1 accent colors - Vibrant but refined
         f1: {
-          red: "#E31937",          // Slightly warmer red
-          redLight: "#FF2D4D",     // Brighter variant
-          redDark: "#B81530",      // Darker variant
+          red: "#B42B40",          // Slightly warmer red
+          redLight: "#FFBF49",     // Orange Yellow highlight
+          redDark: "#7F151B",      // Darker variant
           white: "#FFFFFF",
           gray: "#8B8B97",
           grayLight: "#A8A8B3",
@@ -69,10 +69,10 @@ const config: Config = {
 
         // Text colors
         text: {
-          primary: "#F9FAFB",
-          secondary: "#A1A1AA",
-          muted: "#9494A0",        // >= 4.99:1 on every surface (WCAG AA)
-          accent: "#E31937",
+          primary: "#FCF7F2",
+          secondary: "#D4C6D9",
+          muted: "#BDAEC4",        // Grayish Lavender tint
+          accent: "#B42B40",
         },
 
         // Tire compounds

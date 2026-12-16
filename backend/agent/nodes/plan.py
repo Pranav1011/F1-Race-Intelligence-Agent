@@ -2,13 +2,15 @@
 
 import json
 import logging
+import os
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agent.schemas.query import QueryUnderstanding, DataPlan, ToolCall
-from agent.prompts.plan import PLAN_SYSTEM, PLAN_PROMPT, TOOL_DESCRIPTIONS
 from agent.llm import LLMRouter
+from agent.prompts.plan import PLAN_PROMPT, PLAN_SYSTEM
+from agent.schemas.query import DataPlan, QueryUnderstanding, ToolCall
+from agent.tools.routing import expand_call, grouped_catalogue, original_catalogue
 
 logger = logging.getLogger(__name__)
 
@@ -34,18 +36,28 @@ async def plan_data_retrieval(state: dict, llm_router: LLMRouter) -> dict[str, A
     if state.get("evaluation_feedback"):
         previous_feedback = f"\n\nPREVIOUS ATTEMPT FEEDBACK:\n{state['evaluation_feedback']}\n\nPlease adjust the plan to fetch the missing data."
 
+    grouped = os.getenv("F1_PLANNER_MODE", "original") == "consolidated"
+    system = PLAN_SYSTEM
+    if grouped:
+        # Legacy examples specify direct calls, which conflict with dispatcher names.
+        system = PLAN_SYSTEM.split("## CRITICAL ROUTING RULES")[0] + (
+            "Use only the supplied catalogue. Metrics are never top-level tools. "
+            "Return raw JSON and keep dependent calls in separate groups."
+        )
     prompt = PLAN_PROMPT.format(
         understanding=json.dumps(understanding.model_dump(), indent=2),
-        available_tools=TOOL_DESCRIPTIONS,
+        available_tools=grouped_catalogue() if grouped else original_catalogue(),
         previous_feedback=previous_feedback,
     )
 
     try:
         # Use router's ainvoke for automatic fallback on rate limits
-        response = await llm_router.ainvoke([
-            SystemMessage(content=PLAN_SYSTEM),
-            HumanMessage(content=prompt),
-        ])
+        response = await llm_router.ainvoke(
+            [
+                SystemMessage(content=system),
+                HumanMessage(content=prompt),
+            ]
+        )
 
         # Parse JSON response
         content = response.content
@@ -63,13 +75,18 @@ async def plan_data_retrieval(state: dict, llm_router: LLMRouter) -> dict[str, A
             if not tool_name:
                 logger.warning(f"Skipping tool call with missing name: {tc}")
                 continue
-            tool_calls.append(ToolCall(
-                id=tc.get("id", f"tool_{len(tool_calls)}"),
-                tool_name=tool_name,
-                parameters=tc.get("parameters", {}),
-                depends_on=tc.get("depends_on", []),
-                purpose=tc.get("purpose", ""),
-            ))
+            parameters = tc.get("parameters", {})
+            if grouped:
+                tool_name, parameters = expand_call(tool_name, parameters)
+            tool_calls.append(
+                ToolCall(
+                    id=tc.get("id", f"tool_{len(tool_calls)}"),
+                    tool_name=tool_name,
+                    parameters=parameters,
+                    depends_on=tc.get("depends_on", []),
+                    purpose=tc.get("purpose", ""),
+                )
+            )
 
         plan = DataPlan(
             tool_calls=tool_calls,
@@ -113,38 +130,44 @@ def _create_fallback_plan(understanding: QueryUnderstanding) -> DataPlan:
     search_query = " ".join(query_parts) if query_parts else "race results"
 
     # Always search race reports for context
-    tool_calls.append(ToolCall(
-        id="race_reports",
-        tool_name="search_race_reports",
-        parameters={
-            "query": search_query,
-            "season": understanding.seasons[0] if understanding.seasons else None,
-            "limit": 5,
-        },
-        purpose="Search race reports for context",
-    ))
+    tool_calls.append(
+        ToolCall(
+            id="race_reports",
+            tool_name="search_race_reports",
+            parameters={
+                "query": search_query,
+                "season": understanding.seasons[0] if understanding.seasons else None,
+                "limit": 5,
+            },
+            purpose="Search race reports for context",
+        )
+    )
 
     # Also try to get session results if we have a year
     if understanding.seasons:
         year = understanding.seasons[0]
-        tool_calls.append(ToolCall(
-            id="results",
-            tool_name="get_session_results",
-            parameters={"year": year},
-            purpose="Get race results",
-        ))
+        tool_calls.append(
+            ToolCall(
+                id="results",
+                tool_name="get_session_results",
+                parameters={"year": year},
+                purpose="Get race results",
+            )
+        )
 
     # Get lap times for mentioned drivers
-    for i, driver in enumerate(understanding.drivers[:2]):  # Limit to 2 drivers
-        tool_calls.append(ToolCall(
-            id=f"laps_{driver}",
-            tool_name="get_lap_times",
-            parameters={
-                "driver_id": driver,
-                "year": understanding.seasons[0] if understanding.seasons else 2024,
-            },
-            purpose=f"Get lap times for {driver}",
-        ))
+    for driver in understanding.drivers[:2]:  # Limit to 2 drivers
+        tool_calls.append(
+            ToolCall(
+                id=f"laps_{driver}",
+                tool_name="get_lap_times",
+                parameters={
+                    "driver_id": driver,
+                    "year": understanding.seasons[0] if understanding.seasons else 2024,
+                },
+                purpose=f"Get lap times for {driver}",
+            )
+        )
 
     # Build parallel groups - race_reports and results can run in parallel
     parallel_groups = [["race_reports"]]

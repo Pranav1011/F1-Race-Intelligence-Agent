@@ -1,8 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
+import { LookupReport } from './LookupReport'
 import { Message } from '@/types'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { AlertTriangle, BarChart3 } from 'lucide-react'
@@ -89,6 +90,8 @@ const markdownComponents = {
 
 // Typing cursor animation
 function TypingCursor() {
+  const reduced = useReducedMotion()
+  if (reduced) return null
   return (
     <motion.span
       className="inline-block w-0.5 h-4 ml-0.5 bg-f1-red rounded-full"
@@ -109,8 +112,8 @@ function ConfidenceBadge({ confidence }: { confidence: number }) {
         : 'text-data-negative bg-data-negative/10 border-data-negative/30'
 
   return (
-    <span className={`text-xs px-2.5 py-1 rounded-full border ${color}`}>
-      {percentage}% confidence
+    <span title="Higher of completeness and analysis confidence. This score is not an accuracy probability." className={`text-xs px-2.5 py-1 rounded-full border ${color}`}>
+      {percentage}% data score
     </span>
   )
 }
@@ -136,7 +139,7 @@ export function MessageBubble({ message, isStreaming }: MessageBubbleProps) {
       className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-6`}
     >
       <div
-        className={`relative max-w-[85%] ${
+        className={`relative min-w-0 max-w-full sm:max-w-[85%] ${
           isUser ? 'order-2' : 'order-1'
         }`}
       >
@@ -144,7 +147,7 @@ export function MessageBubble({ message, isStreaming }: MessageBubbleProps) {
         <div
           className={`absolute top-0 ${
             isUser ? '-right-12' : '-left-12'
-          } w-8 h-8 rounded-xl flex items-center justify-center ${
+          } w-8 h-8 rounded-xl hidden sm:flex items-center justify-center ${
             isUser
               ? 'bg-gradient-to-br from-f1-red to-f1-redDark'
               : 'bg-surface border border-white/10'
@@ -207,13 +210,17 @@ export function MessageBubble({ message, isStreaming }: MessageBubbleProps) {
           </div>
         </div>
 
+        {!isUser && !isStreaming && message.metadata?.lookupRounds && (
+          <LookupReport rounds={message.metadata.lookupRounds} />
+        )}
+
         {/* Metadata footer for assistant messages */}
         {!isUser && !isStreaming && (message.metadata || chart) && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="flex items-center gap-3 mt-2 px-2"
+            className="flex flex-wrap items-center gap-3 mt-2 px-2"
           >
             {message.metadata && queryType && !hasError && (
               <span className="text-xs text-text-muted capitalize flex items-center gap-1">

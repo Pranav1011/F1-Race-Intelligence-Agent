@@ -28,6 +28,22 @@ writes the answer. When the data isn't there it says so instead of guessing.
 - **Charts beside the chat.** Answers that return plottable rows open a chart panel; past
   charts reopen from a "View chart" button on the answer.
 
+## Inspect a race answer
+
+The opening screen shows up to 200 recent race sessions with loaded results. Pick a race and choose **Ask about the podium**. Expand **Data lookups** after the answer finishes to inspect the tools that ran, their source, elapsed time and outcome for each attempt. A result with data can still be incomplete. The data score is a heuristic and cannot establish answer accuracy.
+
+HTTP chat responses and WebSocket metadata include the same `lookup_rounds` field. It records the execution stage only. Parallel calls can overlap. An earlier successful result may be reused if the last retry fails. Tool parameters, raw rows and exception messages are omitted from this report.
+
+| GET route under `/api/v1/data` | Query parameters | Coverage |
+|---|---|---|
+| `/races` | year, limit, offset | Race sessions with results |
+| `/drivers` | year, team | Driver and team by season |
+| `/teams` | year | Teams by season |
+| `/standings/drivers` | year required, after_round optional | Ingested points by driver |
+| `/standings/constructors` | year required, after_round optional | Ingested points by team |
+
+The points tables include locally loaded race and sprint results. They share rank for ties and omit official countback and external adjustments. Missing seasons return empty lists. An unavailable database returns HTTP 503.
+
 ## Measured result: tool-surface consolidation (79 → 8)
 
 The agent grew to 79 narrow TimescaleDB tools, many near-duplicates ("lap times by driver",
@@ -48,9 +64,16 @@ parameterized dispatchers (race analysis, driver stats, standings, comparisons, 
   [`results/consolidation.json`](backend/eval/results/consolidation.json)).
 - **Zero capability loss, enforced by a test:** `test_every_timescale_tool_is_covered_exactly_once`
   fails if any original function becomes unreachable or is covered twice.
-- **Not yet bound at runtime.** The consolidated set is built and tested, but the running
-  agent still registers the full set: 92 tools (79 TimescaleDB + 8 Neo4j + 5 vector search).
-  Switching the binding needs the databases up to validate answers end to end.
+- **Optional grouped planning.** Set `F1_PLANNER_MODE=consolidated` before starting
+  the backend. The planner sees five dispatchers, three standalone database tools
+  and the original graph and vector tools. Validation expands each call to the
+  original function before execution, so lookup reports keep their exact names.
+  The direct planner remains the default.
+
+From `backend`, run `python -m eval.replay_routes` to compare six scripted plans
+in each mode. It checks tool names and arguments and reports planner latency.
+This replay uses neither model inference nor database connections. The token
+figures above measure tool definitions separately from the planner prompt.
 
 Design notes: [`ENGINEERING_LOG.md`](ENGINEERING_LOG.md). Every number here has a row in
 [`CLAIMS.md`](CLAIMS.md).
@@ -86,7 +109,7 @@ Design notes: [`ENGINEERING_LOG.md`](ENGINEERING_LOG.md). Every number here has 
 | Preprocessor (entity match, intent) and the agent graph above | Runs |
 | No-data path (names the failed source, never generates) | Runs; covered by tests |
 | Data-backed answers and charts | Need `make up` plus an ingest; see Quick start |
-| 79 → 8 consolidated tools | Measured and tested; **not bound** at runtime |
+| 79 → 8 consolidated tools | Optional grouped planner, direct execution |
 | Qdrant RAG (race reports, regulations) | Tools are wired; needs content ingested into Qdrant |
 | Long-term memory (Mem0) | Backend support exists; the UI sends no user id, so it is not used from the chat |
 | Langfuse tracing, Sentry | Off unless their keys are set in `.env` |

@@ -12,7 +12,18 @@ export interface Message {
   pending?: boolean
 }
 
+export interface LookupRound {
+  duration_ms: number
+  calls: Array<{
+    source: 'TimescaleDB' | 'Neo4j' | 'Qdrant' | 'Unknown'
+    tool: string
+    outcome: 'data' | 'empty' | 'failed'
+    duration_ms: number
+  }>
+}
+
 export interface MessageMetadata {
+  lookupRounds?: LookupRound[]
   queryType?: string
   responseType?: string
   confidence?: number
@@ -116,6 +127,7 @@ export interface QueryInterpretation {
 }
 
 export interface WSIncomingMessage {
+  lookup_rounds?: LookupRound[]
   type: WSMessageType
   session_id?: string
   token?: string

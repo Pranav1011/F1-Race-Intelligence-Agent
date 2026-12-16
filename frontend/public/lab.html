@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en" data-engineering-lab="red">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Engineering lab</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152c2a;--accent:#007768;--glow:#86efbf;--paper:#f3f5ef;--muted:#536664;--rule:#d5ded9}
+[data-engineering-lab=red]{--ink:#251f26;--accent:#b9311b;--glow:#ff9479;--paper:#f8f4ef;--muted:#685b57}
+[data-engineering-lab=blue]{--ink:#142342;--accent:#3756c6;--glow:#acbeff;--paper:#f1f4f9;--muted:#51617b}
+body{margin:auto;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui;max-width:1240px;padding:0 5vw 5rem;overflow-wrap:anywhere}
+header,section,.line{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+header{border-bottom:1px solid var(--rule);padding:22px 0;font-weight:700;letter-spacing:-.04em}
+small,label,button,th{font:600 12px/1.45 ui-monospace,monospace;letter-spacing:.04em}
+small,th{color:var(--muted)} header small{white-space:nowrap}
+i{display:inline-block;background:var(--accent);height:17px;width:7px;transform:skew(-18deg);box-shadow:10px 0 var(--accent);margin:0 20px -2px 4px}
+h1{font-size:clamp(38px,5.7vw,78px);line-height:1.02;letter-spacing:-.065em;margin:42px 0 16px;font-weight:620;text-wrap:balance}
+p{margin:0;color:var(--muted);max-width:65ch}
+main{display:grid;grid-template-columns:minmax(250px,32%) minmax(0,1fr);align-items:start;gap:22px;margin-top:32px}
+aside,article{min-width:0;background:white;border:1px solid var(--rule);border-radius:20px;padding:24px}
+h2{margin:0;font-size:19px;letter-spacing:-.035em}
+button{cursor:pointer;border:none;border-radius:7px;color:var(--accent);background:var(--paper);padding:10px 14px;transition:transform .2s}
+button:hover{transform:translateY(-2px)}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+label{display:block;margin-top:22px}
+select,textarea,input{display:block;width:100%;font:15px/1.5 system-ui;padding:10px;margin-top:8px;color:var(--ink);border:1px solid #a5b1b0;border-radius:8px;background:white}
+textarea{resize:vertical;font-size:14px}
+aside p{font-size:13px;border-top:1px solid var(--rule);margin-top:26px;padding-top:16px}
+#hero{background:var(--ink);color:white;border-radius:15px;padding:24px;margin-bottom:25px;position:relative;isolation:isolate;overflow:hidden}
+#hero:after{content:"";position:absolute;inset:-60% -22% -60% 60%;background:repeating-radial-gradient(ellipse at center,transparent 0 9px,var(--glow) 10px 11px);transform:rotate(34deg);opacity:.18;z-index:-1}
+#hero small{color:var(--glow)}#hero strong{display:block;font-size:clamp(34px,5vw,68px);line-height:1.1;letter-spacing:-.06em;margin:10px 0}
+#hero p{color:white;font-size:14px;max-width:80%}
+.line{font-size:14px;margin:16px 0 6px;font-variant-numeric:tabular-nums}
+.track{height:9px;border-radius:8px;background:var(--paper);overflow:hidden}
+.track div{height:100%;background:var(--accent);border-radius:8px;transform-origin:left;animation:grow .45s cubic-bezier(.22,1,.36,1)}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}}
+main{animation:enter .4s ease-out}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:12px 8px;border-bottom:1px solid var(--rule)}tr:hover{background:var(--paper)}
+#detail{overflow:auto;max-height:460px;margin-top:24px}th{position:sticky;top:0;background:white}
+@media(max-width:760px){main{grid-template-columns:100%}aside,article,#hero{padding:17px}h1{margin-top:28px}#hero p{max-width:100%}th,td{padding:10px 4px;font-size:12px}header small{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important;transition:none!important;transform:none!important}}
+</style>
+<header><div><i></i><span id="name"></span></div><small>LOCAL  /  OFFLINE</small></header>
+<h1></h1><p id="desc"></p>
+<main>
+<aside><section><h2>Inputs</h2><button id="reset">Reset</button></section><div id="fields"></div><p id="source"></p></aside>
+<article><div id="hero" role="status"></div><div id="bars"></div><div id="detail"></div></article>
+</main>
+<script>
+const config={"name": "F1 RIA", "title": "Tool budget", "description": "How much context is left for the race question, evidence and response after loading tool definitions?", "source": "TimescaleDB only · backend/eval/results/consolidation.json", "mode": "budget", "data": {"scope": "TimescaleDB tool surface (the 79 that dominate the tax)", "method": "langchain convert_to_openai_tool + tiktoken(gpt-4o)", "before": {"tools": 79, "schema_tokens": 13487}, "after": {"tools": 8, "schema_tokens": 2014}, "tools_reduction_pct": 89.9, "token_reduction_pct": 85.1, "routes": {"get_lap_times": "race_analysis", "get_pit_stops": "race_analysis", "get_driver_stint_summary": "race_analysis", "compare_driver_pace": "race_analysis", "get_tire_degradation": "race_analysis", "get_weather_conditions": "race_analysis", "get_session_results": "race_analysis", "get_stint_analysis": "race_analysis", "get_race_summary": "race_analysis", "get_sector_performance": "race_analysis", "get_overtaking_analysis": "race_analysis", "get_compound_performance": "race_analysis", "get_race_dominance": "race_analysis", "get_gap_to_leader": "race_analysis", "get_strategy_effectiveness": "race_analysis", "get_undercut_success": "race_analysis", "get_drs_effectiveness": "race_analysis", "get_tire_warmup_specialist": "race_analysis", "get_qualifying_improvement": "race_analysis", "get_theoretical_best_lap": "race_analysis", "get_race_pace_degradation": "race_analysis", "get_pit_exit_performance": "race_analysis", "get_traffic_management": "race_analysis", "get_fuel_adjusted_pace": "race_analysis", "get_tire_cliff_analysis": "race_analysis", "get_average_race_position": "race_analysis", "get_track_specialist": "race_analysis", "get_team_lockouts": "race_analysis", "get_driver_season_summary": "driver_stat", "get_qualifying_race_delta": "driver_stat", "get_consistency_ranking": "driver_stat", "get_wet_weather_performance": "driver_stat", "get_lap1_performance": "driver_stat", "get_fastest_lap_stats": "driver_stat", "get_points_finish_rate": "driver_stat", "get_career_stats": "driver_stat", "get_qualifying_stats": "driver_stat", "get_podium_stats": "driver_stat", "get_sprint_performance": "driver_stat", "get_winning_streaks": "driver_stat", "get_home_race_performance": "driver_stat", "get_comeback_drives": "driver_stat", "get_grid_penalty_impact": "driver_stat", "get_finishing_streaks": "driver_stat", "get_safety_car_impact": "driver_stat", "get_tire_life_masters": "driver_stat", "get_points_per_start": "driver_stat", "get_clean_weekend_rate": "driver_stat", "get_pole_to_win_conversion": "driver_stat", "get_circuit_type_performance": "driver_stat", "get_q3_shootout_performance": "driver_stat", "get_race_pace_vs_quali_pace": "driver_stat", "get_position_battle_stats": "driver_stat", "get_points_trajectory": "driver_stat", "get_red_flag_restart_performance": "driver_stat", "get_season_phase_performance": "driver_stat", "get_back_to_back_performance": "driver_stat", "get_championship_pressure_performance": "driver_stat", "get_defensive_driving_stats": "driver_stat", "get_reliability_stats": "driver_stat", "get_final_lap_heroics": "driver_stat", "get_grid_position_advantage": "driver_stat", "get_performance_trend": "driver_stat", "get_championship_momentum": "driver_stat", "get_season_standings": "standings", "get_season_pace_ranking": "standings", "get_championship_evolution": "standings", "get_constructor_evolution": "standings", "get_rookie_comparison": "standings", "get_head_to_head": "compare", "compare_teams": "compare", "get_driver_vs_field": "compare", "get_teammate_battle": "compare", "get_head_to_head_career": "compare", "simulate_pit_strategy": "whatif", "find_similar_race_scenarios": "whatif"}}, "path": "F1 RIA/frontend/public/lab.html", "theme": "red"};
+"use strict";
+const $ = (s) => document.querySelector(s),
+  data = config.data;
+function el(tag, text, parent) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  parent.append(n);
+  return n;
+}
+function field(label, choices, initial) {
+  const wrapper = el("label", label, $("#fields"));
+  const n = el(choices ? "select" : "textarea", null, wrapper);
+  if (choices) choices.forEach((c) => el("option", c, n));
+  else {
+    n.rows = initial.includes("\n") ? 7 : 3;
+    n.maxLength = 30000;
+  }
+  n.value = initial ?? choices[0];
+  n.addEventListener("input", refresh);
+  return () => n.value;
+}
+function score(label, value, note) {
+  const h = $("#hero");
+  el("small", label, h);
+  el("strong", value, h);
+  el("p", note, h);
+}
+function bar(label, value, max = 1, display = pct(value)) {
+  const line = el("div", null, $("#bars"));
+  line.className = "line";
+  el("span", label, line);
+  el("b", display, line);
+  const track = el("div", null, $("#bars"));
+  track.className = "track";
+  el("div", null, track).style.width =
+    Math.min(100, (100 * Math.abs(value)) / (max || 1)) + "%";
+}
+function table(cols, rows) {
+  const t = el("table", null, $("#detail")),
+    head = el("tr", null, t);
+  cols.forEach((x) => el("th", x, head));
+  rows.forEach((row) => {
+    const tr = el("tr", null, t);
+    row.forEach((x) => el("td", x, tr));
+  });
+}
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const pct = (x) => (x * 100).toFixed(1) + "%";
+function requireInput(ok, msg) {
+  if (!ok) throw new RangeError(msg);
+}
+function refresh() {
+  for (const s of ["#hero", "#bars", "#detail"]) $(s).replaceChildren();
+  try {
+    render();
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e;
+    score("Check inputs", "Try again", e.message);
+  }
+}
+function start() {
+  document.title = config.name + " · " + config.title;
+  $("#name").textContent = config.name;
+  $("h1").textContent = config.title;
+  $("#desc").textContent = config.description;
+  $("#source").textContent = config.source;
+  $("#reset").onclick = () => {
+    $("#fields").replaceChildren();
+    setup();
+    refresh();
+  };
+  setup();
+  refresh();
+}
+
+let context, reserve, question;
+function setup() {
+  question = field("Find a dispatcher by metric", null, "pit stops");
+  context = field(
+    "Context window in tokens",
+    [8192, 16384, 32768, 65536, 131072],
+    16384,
+  );
+  reserve = field("Reserved output tokens", [1024, 2048, 4096, 8192], 2048);
+}
+function render() {
+  const words = question()
+    .toLowerCase()
+    .match(/[a-z0-9]+/g);
+  requireInput(words, "Enter a metric such as lap times or pit stops.");
+  const space = context() - reserve();
+  const free = (x) => space - x.schema_tokens;
+  score(
+    "Available after consolidation",
+    free(data.after).toLocaleString(),
+    free(data.after) < 0
+      ? "Token deficit. Increase context or reduce the output reserve."
+      : "Tokens left for instructions, race data and history. Other tool families are excluded.",
+  );
+  for (const [label, x] of [
+    ["Original", data.before],
+    ["Consolidated", data.after],
+  ])
+    bar(
+      label + " schema",
+      x.schema_tokens,
+      +context(),
+      x.schema_tokens.toLocaleString(),
+    );
+  table(
+    ["Configuration", "Tools", "Remaining tokens"],
+    [
+      ["Original", data.before.tools, free(data.before)],
+      ["Consolidated", data.after.tools, free(data.after)],
+    ],
+  );
+
+  const matches = Object.entries(data.routes)
+    .map(([metric, router]) => {
+      const terms = metric.split("_");
+      return [metric, router, terms.filter((t) => words.includes(t)).length];
+    })
+    .filter((r) => r[2])
+    .sort((a, b) => b[2] - a[2])
+    .slice(0, 5);
+  el(
+    "p",
+    "Keyword matches from the five dispatcher groups. Standalone tools excluded.",
+    $("#detail"),
+  );
+  if (matches.length)
+    table(
+      ["Underlying metric", "Dispatcher"],
+      matches.map(([m, r]) => [m, r]),
+    );
+  else
+    el("p", "No matching metrics. Try lap times or pit stops.", $("#detail"));
+}
+
+start()
+</script>
+</html>

@@ -123,7 +123,7 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex h-screen bg-background-primary text-text-primary overflow-hidden">
+      <div className="flex h-dvh bg-background-primary text-text-primary overflow-hidden">
         {/* Sidebar */}
         <Sidebar />
 

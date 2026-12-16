@@ -312,11 +312,13 @@ class StreamingContext:
         query_type: str,
         response_type: str,
         confidence: float,
+        lookup_rounds: list[dict] | None = None,
     ):
         """Send query metadata."""
         await self.send(
             {
                 "type": "metadata",
+                "lookup_rounds": lookup_rounds or [],
                 "query_type": query_type,
                 "response_type": response_type,
                 "confidence": confidence,
@@ -390,7 +392,7 @@ WEBSOCKET_EVENTS = {
     },
     "metadata": {
         "description": "Query metadata",
-        "fields": ["query_type", "response_type", "confidence"],
+        "fields": ["query_type", "response_type", "confidence", "lookup_rounds"],
     },
     "visualization": {
         "description": "Chart/visualization specification",
