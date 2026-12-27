@@ -4,14 +4,19 @@ Tests for Text-to-SQL validation and safety guards.
 
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 # Add backend to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+from agent.tools import timescale_tools
 from agent.tools.timescale_tools import (
     BLOCKED_SQL_PATTERNS,
     DATABASE_SCHEMA,
     _validate_sql,
+    query_f1_database,
 )
 
 
@@ -150,14 +155,80 @@ class TestSQLValidation:
         assert is_valid is False
 
     def test_select_into_blocked(self):
-        """Test that dangerous patterns in SELECT are caught."""
-        # Note: SELECT INTO might be allowed depending on implementation
-        # This test documents expected behavior
+        """Test that SELECT INTO, which creates a table, is blocked."""
         sql = "SELECT * INTO new_table FROM lap_times"
         is_valid, message = _validate_sql(sql)
-        # Could be valid or invalid depending on security requirements
-        # Just ensure it doesn't crash
-        assert isinstance(is_valid, bool)
+        assert is_valid is False
+        assert "INTO" in message
+
+    def test_into_inside_identifier_allowed(self):
+        """Test that INTO is only matched as a whole word."""
+        sql = "SELECT laps_into_stint FROM lap_times LIMIT 10"
+        is_valid, message = _validate_sql(sql)
+        assert is_valid is True
+
+
+class TestReadOnlyExecution:
+    """Tests that query_f1_database runs model-written SQL read-only."""
+
+    @pytest.fixture
+    def mock_pool(self, monkeypatch):
+        """Replace the pool with a mock that records the order of database calls."""
+        calls = []
+        conn = MagicMock()
+        conn.execute = AsyncMock(side_effect=lambda sql: calls.append(("execute", sql)))
+
+        async def fetch(sql):
+            calls.append(("fetch", sql))
+            return [{"driver_id": "VER"}]
+
+        conn.fetch = fetch
+
+        def transaction(**kwargs):
+            calls.append(("transaction", kwargs))
+            context = MagicMock()
+            context.__aenter__ = AsyncMock(side_effect=lambda: calls.append(("begin",)))
+
+            async def leave(*exc_info):
+                calls.append(("end",))
+                return False
+
+            context.__aexit__ = AsyncMock(side_effect=leave)
+            return context
+
+        conn.transaction = transaction
+        pool = MagicMock()
+        pool.acquire.return_value.__aenter__ = AsyncMock(return_value=conn)
+        pool.acquire.return_value.__aexit__ = AsyncMock(return_value=False)
+        pool.calls = calls
+        monkeypatch.setattr(timescale_tools, "_pool", pool)
+        return pool
+
+    async def test_valid_query_runs_in_read_only_transaction(self, mock_pool):
+        """Test that the query is fetched inside transaction(readonly=True)."""
+        sql = "SELECT driver_id FROM lap_times LIMIT 1"
+        result = await query_f1_database.ainvoke({"sql_query": sql})
+
+        assert result["success"] is True
+        assert result["rows"] == [{"driver_id": "VER"}]
+        assert mock_pool.calls == [
+            ("execute", "SET statement_timeout = '10s'"),
+            ("transaction", {"readonly": True}),
+            ("begin",),
+            ("fetch", sql),
+            ("end",),
+        ]
+
+    async def test_rejected_query_never_acquires_connection(self, mock_pool):
+        """Test that a rejected query returns an error before reaching the pool."""
+        result = await query_f1_database.ainvoke(
+            {"sql_query": "SELECT * INTO new_table FROM lap_times"}
+        )
+
+        assert "INTO" in result["error"]
+        assert result["rows"] == []
+        mock_pool.acquire.assert_not_called()
+        assert mock_pool.calls == []
 
 
 class TestBlockedPatterns:

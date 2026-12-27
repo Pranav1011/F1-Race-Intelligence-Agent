@@ -157,8 +157,8 @@ cd frontend && pnpm type-check
 ```
 
 The frontend uses pnpm, like the Makefile, Dockerfile and CI; `package-lock.json` is kept in
-sync for `npm ci` users. The backend suite has 179 passing tests. `tests/test_api/test_health.py::test_health_check`
-needs the Docker databases and fails without them.
+sync for `npm ci` users. The backend suite has 209 tests and runs without the Docker
+databases (`test_health_check` accepts a `degraded` status when they are down).
 
 ## Design decisions and limitations
 
