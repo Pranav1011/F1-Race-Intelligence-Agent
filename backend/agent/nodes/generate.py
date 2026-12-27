@@ -378,47 +378,50 @@ def _extract_lap_times_for_viz(state: dict) -> dict[str, list[dict]]:
                 lap_times[driver] = result["data"]
 
         # Handle head-to-head comparison data
-        elif "head_to_head" in tool_lower or "h2h" in tool_lower or "compare" in tool_lower:
-            if isinstance(result, list) and len(result) > 0:
-                # Head-to-head data contains lap-by-lap comparisons
-                # Extract and structure for visualization
-                for h2h in result:
-                    if not isinstance(h2h, dict):
-                        continue
+        elif (
+            ("head_to_head" in tool_lower or "h2h" in tool_lower or "compare" in tool_lower)
+            and isinstance(result, list)
+            and len(result) > 0
+        ):
+            # Head-to-head data contains lap-by-lap comparisons
+            # Extract and structure for visualization
+            for h2h in result:
+                if not isinstance(h2h, dict):
+                    continue
 
-                    driver_1 = h2h.get("driver_1", "")
-                    driver_2 = h2h.get("driver_2", "")
+                driver_1 = h2h.get("driver_1", "")
+                driver_2 = h2h.get("driver_2", "")
 
-                    # Check if we have lap-by-lap data in the h2h result
-                    lap_data = h2h.get("lap_data", [])
-                    if lap_data:
-                        # Structure lap data per driver
-                        if driver_1 and driver_1 not in lap_times:
-                            lap_times[driver_1] = []
-                        if driver_2 and driver_2 not in lap_times:
-                            lap_times[driver_2] = []
+                # Check if we have lap-by-lap data in the h2h result
+                lap_data = h2h.get("lap_data", [])
+                if lap_data:
+                    # Structure lap data per driver
+                    if driver_1 and driver_1 not in lap_times:
+                        lap_times[driver_1] = []
+                    if driver_2 and driver_2 not in lap_times:
+                        lap_times[driver_2] = []
 
-                        for lap in lap_data:
-                            lap_num = lap.get("lap_number", lap.get("lap", 0))
-                            if driver_1:
-                                lap_times[driver_1].append(
-                                    {
-                                        "lap_number": lap_num,
-                                        "lap_time": lap.get(f"{driver_1}_time")
-                                        or lap.get("driver_1_time"),
-                                        "lap_time_seconds": lap.get(f"{driver_1}_time")
-                                        or lap.get("driver_1_time"),
-                                    }
-                                )
-                            if driver_2:
-                                lap_times[driver_2].append(
-                                    {
-                                        "lap_number": lap_num,
-                                        "lap_time": lap.get(f"{driver_2}_time")
-                                        or lap.get("driver_2_time"),
-                                        "lap_time_seconds": lap.get(f"{driver_2}_time")
-                                        or lap.get("driver_2_time"),
-                                    }
-                                )
+                    for lap in lap_data:
+                        lap_num = lap.get("lap_number", lap.get("lap", 0))
+                        if driver_1:
+                            lap_times[driver_1].append(
+                                {
+                                    "lap_number": lap_num,
+                                    "lap_time": lap.get(f"{driver_1}_time")
+                                    or lap.get("driver_1_time"),
+                                    "lap_time_seconds": lap.get(f"{driver_1}_time")
+                                    or lap.get("driver_1_time"),
+                                }
+                            )
+                        if driver_2:
+                            lap_times[driver_2].append(
+                                {
+                                    "lap_number": lap_num,
+                                    "lap_time": lap.get(f"{driver_2}_time")
+                                    or lap.get("driver_2_time"),
+                                    "lap_time_seconds": lap.get(f"{driver_2}_time")
+                                    or lap.get("driver_2_time"),
+                                }
+                            )
 
     return lap_times
