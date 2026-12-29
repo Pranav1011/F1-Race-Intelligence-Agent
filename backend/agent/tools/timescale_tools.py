@@ -8,6 +8,7 @@ Includes validation for year ranges, driver participation, and data availability
 
 import contextlib
 import logging
+import re
 
 import asyncpg
 from langchain_core.tools import tool
@@ -1274,6 +1275,10 @@ def _validate_sql(sql: str) -> tuple[bool, str]:
         if pattern.upper() in sql_upper:
             return False, f"Query contains blocked pattern: {pattern}"
 
+    # SELECT ... INTO creates a table
+    if re.search(r"\bINTO\b", sql_upper):
+        return False, "SELECT INTO is not allowed: it creates a table"
+
     # Check for multiple statements
     if sql.count(";") > 1:
         return False, "Multiple statements not allowed"
@@ -1331,7 +1336,9 @@ async def query_f1_database(
             # Set statement timeout (10 seconds max)
             await conn.execute("SET statement_timeout = '10s'")
 
-            rows = await conn.fetch(sql_query)
+            # Postgres itself rejects writes that get past _validate_sql
+            async with conn.transaction(readonly=True):
+                rows = await conn.fetch(sql_query)
             result = [dict(row) for row in rows]
 
             return {
